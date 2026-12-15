@@ -1,5 +1,7 @@
 # Birch
 
+[Explore Birch on GitHub Pages](https://dishanrajapaksha.github.io/birch/)
+
 A browser-based wilderness built from seeded terrain, generated textures and real-time WebGL 2 shaders. The first view looks north from Stillwater Lake at 17:15 on seed 418. No external services, game assets, skyboxes or recorded sound are required.
 
 ## Run
@@ -13,7 +15,15 @@ npm test
 npm run build
 ```
 
-The static build is committed in `docs/`. Run `npx vite preview --outDir docs` to serve it locally. For GitHub Pages, choose **Settings → Pages → Deploy from a branch → main → /docs**. Rebuild and commit docs with each source change. Keep the relative build base so worker and font URLs work under a project path. A private repository requires a plan with Pages support. A published Pages site may be publicly readable.
+The static build is committed in `docs/`. Run `npx vite preview --outDir docs` to serve it locally. GitHub Pages serves the root of the **gh-pages** branch. Rebuild and commit docs with each source change. To publish that build as the next commit on the distribution branch, run these commands from main after pushing the source. The normal push will reject a conflicting remote update.
+
+```sh
+git fetch origin gh-pages
+release=$(git commit-tree HEAD:docs -p FETCH_HEAD -m "Publish Birch $(git rev-parse --short HEAD)")
+git push origin "$release:refs/heads/gh-pages"
+```
+
+ Keep the relative build base so worker and font URLs work under a project path. A private repository requires a plan with Pages support. A published Pages site may be publicly readable.
 
 With the development server running, `npm run browser` runs the Chromium smoke test. Set CHROME to the Chromium executable and URL to override the server. This test uses software WebGL, writes six captures under /tmp and logs a frame timing sample. The default launch settings are for a disposable Linux container.
 
