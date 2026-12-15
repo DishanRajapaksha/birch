@@ -15,7 +15,7 @@ npm run build
 
 The static build is committed in `docs/`. Run `npx vite preview --outDir docs` to serve it locally. For GitHub Pages, choose **Settings → Pages → Deploy from a branch → main → /docs**. Rebuild and commit docs with each source change. Keep the relative build base so worker and font URLs work under a project path. A private repository requires a plan with Pages support. A published Pages site may be publicly readable.
 
-With the development server running, `npm run browser` runs the Chromium smoke test. Set CHROME to the Chromium executable and URL to override the server. This test uses software WebGL, writes four captures under /tmp and logs a frame timing sample. The default launch settings are for a disposable Linux container.
+With the development server running, `npm run browser` runs the Chromium smoke test. Set CHROME to the Chromium executable and URL to override the server. This test uses software WebGL, writes six captures under /tmp and logs a frame timing sample. The default launch settings are for a disposable Linux container.
 
 ## Explore
 

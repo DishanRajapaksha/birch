@@ -1,10 +1,15 @@
 import * as T from 'three'
-import {U,common} from './atmosphere'
-export const land=new T.ShaderMaterial({uniforms:U,side:T.DoubleSide,vertexShader:`
+import { U, common } from './atmosphere'
+export const land = new T.ShaderMaterial({
+  uniforms: U,
+  side: T.DoubleSide,
+  vertexShader: `
  attribute vec3 climate;attribute float shade;
  varying vec3 p,n,b;varying float sh;
  void main(){p=position;b=climate;sh=shade;n=normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
- fragmentShader:common+`
+  fragmentShader:
+    common +
+    `
  varying vec3 p,n,b;varying float sh;
  void main(){
  if(cameraPosition.y<0.&&p.y<.01)discard;
@@ -26,4 +31,5 @@ export const land=new T.ShaderMaterial({uniforms:U,side:T.DoubleSide,vertexShade
  c=lit(c*(.52+detail*.95),l*shadow, .73+.25*N.y-.19*b.z);
  c+=vec3(.29,.22,.13)*snow*day; if(p.y<0.)c=mix(c,vec3(.026,.198,.209)*(.3+.7*day),1.-exp(p.y*.44));
  gl_FragColor=vec4(fogged(c,p),1.);
- }`})
+ }`,
+})

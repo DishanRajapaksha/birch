@@ -1,11 +1,18 @@
 import * as T from 'three'
-import {U,common} from './atmosphere'
-import type {World} from './world'
-const rt=new T.WebGLRenderTarget(768,512),mirror=new T.PerspectiveCamera(),vp=new T.Matrix4()
-export const lake=new T.Mesh(new T.PlaneGeometry(4400,4400).rotateX(-Math.PI/2),new T.ShaderMaterial({
- uniforms:{...U,ref:{value:rt.texture},vp:{value:vp}},transparent:true,
- vertexShader:`varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
- fragmentShader:common+`
+import { U, common } from './atmosphere'
+import type { World } from './world'
+const rt = new T.WebGLRenderTarget(768, 512),
+  mirror = new T.PerspectiveCamera(),
+  vp = new T.Matrix4()
+export const lake = new T.Mesh(
+  new T.PlaneGeometry(4400, 4400).rotateX(-Math.PI / 2),
+  new T.ShaderMaterial({
+    uniforms: { ...U, ref: { value: rt.texture }, vp: { value: vp } },
+    transparent: true,
+    vertexShader: `varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader:
+      common +
+      `
  varying vec3 p;uniform sampler2D ref;uniform mat4 vp;
  void main(){
  vec3 v=cameraPosition-p;float dist=length(v);v/=dist;
@@ -23,29 +30,74 @@ export const lake=new T.Mesh(new T.PlaneGeometry(4400,4400).rotateX(-Math.PI/2),
  vec3 c=mix(base,reflection,.21+.79*fres);
  vec3 normal=normalize(vec3(wave.x*.096,1.,wave.y*.178));
  c+=vec3(1.,.8,.45)*pow(max(dot(reflect(-v,normal),sun),0.),540.)*1.6*(1.-cloud);
- gl_FragColor=vec4(c,.51+.49*fres);
- }`}))
-lake.renderOrder=2
-export function reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,width:number){
- lake.position.set(camera.position.x,0,camera.position.z)
- mirror.copy(camera);mirror.position.y*=-1;mirror.rotation.x*=-1;mirror.updateMatrixWorld()
- vp.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
- rt.setSize(width,Math.round(width/camera.aspect))
- lake.visible=false;renderer.setRenderTarget(rt);renderer.render(scene,mirror);renderer.setRenderTarget(null);lake.visible=true
+ gl_FragColor=vec4(mix(c,air(-v),smoothstep(range*.53,range*.95,dist)),.51+.49*fres);
+ }`,
+  }),
+)
+lake.renderOrder = 2
+export function reflect(
+  renderer: T.WebGLRenderer,
+  scene: T.Scene,
+  camera: T.PerspectiveCamera,
+  width: number,
+) {
+  lake.position.set(camera.position.x, 0, camera.position.z)
+  mirror.copy(camera)
+  mirror.position.y *= -1
+  mirror.rotation.x *= -1
+  mirror.updateMatrixWorld()
+  vp.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
+  rt.setSize(width, Math.round(width / camera.aspect))
+  lake.visible = false
+  renderer.setRenderTarget(rt)
+  renderer.render(scene, mirror)
+  renderer.setRenderTarget(null)
+  lake.visible = true
 }
-export function stream(w:World){
- let p=[],idx=[]
- for(let i=0;i<=570;i++){
-  let z=-162-i,x=w.channel(z),y=w.river(z),width=6+4*w.n(z/77,7)+3*Math.min(1,Math.max(0,(-z-260)/33))
-  p.push(x-width,y,z,x+width,y,z)
-  let a=i*2;if(i)idx.push(a-2,a-1,a,a,a-1,a+1)
- }
- let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(idx);g.computeVertexNormals()
- return new T.Mesh(g,new T.ShaderMaterial({side:T.DoubleSide,uniforms:U,transparent:true,
- vertexShader:`varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
- fragmentShader:common+`varying vec3 p;void main(){
+export function stream(w: World) {
+  let p = [],
+    idx = []
+  for (let i = 0; i <= 570; i++) {
+    let z = -162 - i,
+      x = w.channel(z),
+      y = w.river(z),
+      width =
+        6 + 4 * w.n(z / 77, 7) + 3 * Math.min(1, Math.max(0, (-z - 260) / 33))
+    for (let j = 0; j <= 32; j++) {
+      const u = j / 16 - 1,
+        f = Math.max(0, 1 - Math.abs(z + 296) / 14)
+      const lip = Math.max(0, w.n(u * 2, 4)) * 0.84 + 0.12 * w.n(u * 8, 5)
+      p.push(
+        x + u * width * (1 - f * 0.24),
+        y + 0.04 + f * lip,
+        z + f * (1.2 + lip * 3),
+      )
+      let a = i * 33 + j
+      if (i && j) idx.push(a - 34, a - 33, a - 1, a - 1, a - 33, a)
+    }
+  }
+  let g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return new T.Mesh(
+    g,
+    new T.ShaderMaterial({
+      side: T.DoubleSide,
+      uniforms: U,
+      transparent: true,
+      vertexShader: `varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader:
+        common +
+        `varying vec3 p;void main(){
  float falls=smoothstep(290.,294.,-p.z)*(1.-smoothstep(302.,304.,-p.z));
- float f=no(vec2(p.x*.24,(p.z-p.y-clock*(1.1+falls*9.))*.07));
- vec3 c=mix(vec3(.088,.39,.42),vec3(.95,.99,1.),clamp(f*.74+falls*.46,0.,1.));
- gl_FragColor=vec4(fogged(c*(day*.8+.2),p),.71+falls*.29);}`}))
+ float travel=p.z-p.y-clock*(1.1+falls*10.);
+ float f=no(vec2(p.x*.24,travel*.07));
+ float thread=no(vec2(p.x*.67,travel*.034));
+ float foam=(1.-smoothstep(0.,9.,abs(p.z+290.)))*no(p.xz*.16+clock*.1);
+ f+=foam*.64+(thread-.5)*falls*.94;
+ vec3 c=mix(vec3(.088,.39,.42),vec3(.95,.99,1.),clamp(f*.74+falls*.36,0.,1.));
+ gl_FragColor=vec4(fogged(c*(day*.8+.2),p),.74+falls*(thread*.44-.06));}`,
+    }),
+  )
 }

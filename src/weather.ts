@@ -1,13 +1,21 @@
 import * as T from 'three'
-import {U,common} from './atmosphere'
-import {rng} from './world'
-export function motes(){
- let r=rng(714),p=[]
- for(let i=0;i<7600;i++)p.push(r(),r(),r())
- let g=new T.BufferGeometry()
- g.setAttribute('position',new T.Float32BufferAttribute(p,3))
- let m=new T.Points(g,new T.ShaderMaterial({uniforms:{...U,fallsX:{value:0}},transparent:true,depthWrite:false,
- vertexShader:common+`
+import { U, common } from './atmosphere'
+import { rng } from './world'
+export function motes() {
+  let r = rng(714),
+    p = []
+  for (let i = 0; i < 7600; i++) p.push(r(), r(), r())
+  let g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  let m = new T.Points(
+    g,
+    new T.ShaderMaterial({
+      uniforms: { ...U, fallsX: { value: 0 } },
+      transparent: true,
+      depthWrite: false,
+      vertexShader:
+        common +
+        `
  uniform float fallsX;varying vec4 color;varying float streak;
  void main(){
  vec3 p=position;
@@ -32,7 +40,11 @@ export function motes(){
  }
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  }`,
- fragmentShader:`varying vec4 color;varying float streak;void main(){vec2 q=gl_PointCoord-.5;q.x*=1.+streak*6.;
- gl_FragColor=vec4(color.rgb,color.a*(1.-smoothstep(.05,.5,length(q))));}`}))
- m.frustumCulled=false;m.renderOrder=4;return m
+      fragmentShader: `varying vec4 color;varying float streak;void main(){vec2 q=gl_PointCoord-.5;q.x*=1.+streak*6.;
+ gl_FragColor=vec4(color.rgb,color.a*(1.-smoothstep(.05,.5,length(q))));}`,
+    }),
+  )
+  m.frustumCulled = false
+  m.renderOrder = 4
+  return m
 }

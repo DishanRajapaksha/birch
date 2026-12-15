@@ -1,29 +1,83 @@
 import * as T from 'three'
-import {world,smooth} from './world'
-const noise=new Uint8Array(512*512*4),{n}=world(737)
-for(let y=0;y<512;y++)for(let x=0;x<512;x++){
- let v=0
- for(let i=1;i<=64;i*=2){let a=x*i/83,b=y*i/83,k=512*i/83,X=x/512,Y=y/512;v+=((n(a,b)*(1-X)+n(a-k,b)*X)*(1-Y)+(n(a,b-k)*(1-X)+n(a-k,b-k)*X)*Y)/i}
- let a=(y*512+x)*4;noise[a]=Math.min(255,Math.max(0,128+v*72));noise[a+1]=Math.random()*255;noise[a+2]=128+120*n(x/6,y/6);noise[a+3]=255
+import { world, smooth } from './world'
+const noise = new Uint8Array(512 * 512 * 4),
+  { n } = world(737)
+for (let y = 0; y < 512; y++)
+  for (let x = 0; x < 512; x++) {
+    let v = 0
+    for (let i = 1; i <= 64; i *= 2) {
+      let a = (x * i) / 83,
+        b = (y * i) / 83,
+        k = (512 * i) / 83,
+        X = x / 512,
+        Y = y / 512
+      v +=
+        ((n(a, b) * (1 - X) + n(a - k, b) * X) * (1 - Y) +
+          (n(a, b - k) * (1 - X) + n(a - k, b - k) * X) * Y) /
+        i
+    }
+    let a = (y * 512 + x) * 4
+    noise[a] = Math.min(255, Math.max(0, 128 + v * 72))
+    noise[a + 1] = Math.random() * 255
+    noise[a + 2] = 128 + 120 * n(x / 6, y / 6)
+    noise[a + 3] = 255
+  }
+export const tex = new T.DataTexture(noise, 512, 512)
+tex.wrapS = tex.wrapT = T.RepeatWrapping
+tex.magFilter = T.LinearFilter
+tex.minFilter = T.LinearMipMapLinearFilter
+tex.generateMipmaps = true
+tex.needsUpdate = true
+const u = (value: any) => ({ value })
+export const U = {
+  clock: u(0),
+  sun: u(new T.Vector3()),
+  day: u(1),
+  gold: u(0),
+  cloud: u(0),
+  rain: u(0),
+  wind: u(new T.Vector2()),
+  season: u(0),
+  mist: u(0.002),
+  flash: u(0),
+  mapN: u(tex),
+  range: u(1100),
 }
-export const tex=new T.DataTexture(noise,512,512)
-tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipMapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true
-const u=(value:any)=>({value})
-export const U={clock:u(0),sun:u(new T.Vector3()),day:u(1),gold:u(0),cloud:u(0),rain:u(0),wind:u(new T.Vector2()),season:u(0),mist:u(.002),flash:u(0),mapN:u(tex),range:u(1100)}
-export function light(hour:number,t:number,cover:number,rain:number,wind:number,season:number){
- let a=(hour-6)*Math.PI/12
- U.sun.value.set(-Math.cos(a)*.34,Math.sin(a)*.82,-.94+Math.sin(a)*.81).normalize()
- U.day.value=smooth(-.23,.1,U.sun.value.y);U.gold.value=smooth(.52,.01,Math.abs(U.sun.value.y))*(1-cover)
- U.clock.value=t;U.wind.value.set(wind*(.7+.3*Math.sin(t*.33)),wind*Math.sin(t*.086)*.6)
- U.rain.value=rain;U.cloud.value=cover;U.season.value=season;U.mist.value=.00185+rain*.006+cover*.00075+smooth(2,0,Math.abs(hour-6))*.004
+export function light(
+  hour: number,
+  t: number,
+  cover: number,
+  rain: number,
+  wind: number,
+  season: number,
+) {
+  let a = ((hour - 6) * Math.PI) / 12
+  U.sun.value
+    .set(-Math.cos(a) * 0.34, Math.sin(a) * 0.82, -0.94 + Math.sin(a) * 0.81)
+    .normalize()
+  U.day.value = smooth(-0.23, 0.1, U.sun.value.y)
+  U.gold.value = smooth(0.52, 0.01, Math.abs(U.sun.value.y)) * (1 - cover)
+  U.clock.value = t
+  U.wind.value.set(
+    wind * (0.7 + 0.3 * Math.sin(t * 0.33)),
+    wind * Math.sin(t * 0.086) * 0.6,
+  )
+  U.rain.value = rain
+  U.cloud.value = cover
+  U.season.value = season
+  U.mist.value =
+    0.00185 +
+    rain * 0.006 +
+    cover * 0.00075 +
+    smooth(2, 0, Math.abs(hour - 6)) * 0.004
 }
-export const common=`
+export const common = `
 uniform float clock,day,gold,cloud,rain,season,mist,flash,range;
 uniform vec3 sun;
 uniform vec2 wind;
 uniform sampler2D mapN;
 float no(vec2 uv){return texture2D(mapN,uv).r;}
-vec3 lightDir(){return day>.35?sun:vec3(-sun.x,.44,-.76);}
+vec3 lightDir(){return day>.35?sun:normalize(vec3(-sun.x,.17-sun.y*.68,-.86));}
 vec3 air(vec3 d){
  vec3 horizon=mix(vec3(.76,.84,.88),vec3(1.,.793,.54),gold);
  horizon=mix(horizon,vec3(.68,.725,.76)-rain*.21,cloud);
@@ -41,11 +95,18 @@ vec3 lit(vec3 c,float diffuse,float ao){
  return c*(amb*ao+direct*diffuse*(1.-cloud*.9))*(1.-rain*.21);
 }
 `
-export const sky=new T.Mesh(new T.SphereGeometry(2650,40,24),new T.ShaderMaterial({
- uniforms:U,side:T.BackSide,depthWrite:false,vertexShader:`
+export const sky = new T.Mesh(
+  new T.SphereGeometry(2650, 40, 24),
+  new T.ShaderMaterial({
+    uniforms: U,
+    side: T.BackSide,
+    depthWrite: false,
+    vertexShader: `
  varying vec3 ray;
  void main(){ray=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
- fragmentShader:common+`
+    fragmentShader:
+      common +
+      `
  varying vec3 ray;
  void main(){
  vec3 d=normalize(ray);float h=max(.001,d.y),s=length(d-sun);
@@ -62,5 +123,8 @@ export const sky=new T.Mesh(new T.SphereGeometry(2650,40,24),new T.ShaderMateria
  c+=(1.-day)*(1.-clouds)*(step(.998,fract(sin(dot(star,vec2(12.99,78.233)))*43758.54))*.67+1.-smoothstep(.019,.022,length(d-lightDir()/length(lightDir()))));
  c+=vec3(.8,.35,.15)*exp(-abs(dot(d,-sun)-.745)*170.)*rain*(1.-cloud)*day;
  gl_FragColor=vec4(c+flash,1.);
- }`}))
-sky.frustumCulled=false;sky.renderOrder=-5
+ }`,
+  }),
+)
+sky.frustumCulled = false
+sky.renderOrder = -5
