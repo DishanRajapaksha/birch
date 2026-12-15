@@ -1,10 +1,11 @@
 import * as T from 'three'
-import { rng, type World } from './world'
+import { rng, destination, type World } from './world'
+import { ducks } from './water'
 import { U } from './atmosphere'
 const sphere = new T.SphereGeometry(1, 8, 5),
   mat = new T.MeshLambertMaterial()
 export class Fauna {
-  mesh = new T.InstancedMesh(sphere, mat, 1400)
+  mesh = new T.InstancedMesh(sphere, mat, 2800)
   object = new T.Object3D()
   root = new T.Object3D()
   actors: {
@@ -14,6 +15,11 @@ export class Fauna {
     next: number
     pace: number
     kind: number
+    grazing: number
+    stride: number
+    age: number
+    homeX: number
+    homeZ: number
   }[] = []
   random = rng(1)
   constructor() {
@@ -22,9 +28,10 @@ export class Fauna {
   reset(w: World) {
     let r = (this.random = rng(72 + w.seed))
     this.actors = []
-    for (let i = 0; i < 200; i++) {
-      let x = r() * 460 - 230,
-        z = r() * 382 - 218,
+    const [mx, mz] = destination(w, 3)
+    for (let i = 0; i < 204; i++) {
+      let x = i >= 200 ? mx + (i - 201.5) * 3 + r() : r() * 460 - 230,
+        z = i >= 200 ? mz - 11 - r() * 5 : r() * 382 - 218,
         h = w.height(x, z)
       if (h > 0.34 && h < 72)
         this.actors.push({
@@ -33,7 +40,12 @@ export class Fauna {
           a: r() * 6,
           next: r() * 12,
           pace: 0,
-          kind: i % 5 === 0 ? 1 : i % 3 === 0 ? 2 : 0,
+          homeX: x,
+          homeZ: z,
+          stride: 0,
+          grazing: 0,
+          age: 0.76 + 0.35 * r(),
+          kind: i >= 200 ? 0 : i % 5 === 0 ? 1 : i % 3 === 0 ? 2 : 0,
         })
     }
   }
@@ -102,6 +114,7 @@ export class Fauna {
         a = t * (fish ? 0.39 : 0.066) + i * 1.6
       let x = fish ? sin(a) * 5 : -9 + i * 1.6 + sin(a) * 7,
         z = fish ? -3 + cos(a) * 4 : -15 - i * 1.7 + cos(a) * 6
+      if (!fish) ducks[i].set(x, z, cos(a), -sin(a))
       this.place(x, fish ? -0.31 : 0.1, z, a, 0.91)
       this.part(0, 0, 0, 0.37, 0.146, 0.16, fish ? 0x677367 : 0x695445)
       if (fish)
@@ -118,6 +131,10 @@ export class Fauna {
         v.a += this.random() * 3 - 1.5
         v.next = t + 2 + this.random() * 8
         v.pace = this.random() < 0.56 * day ? 0.61 : 0
+        if (Math.hypot(v.x - v.homeX, v.z - v.homeZ) > 27) {
+          v.pace = 0.83
+          v.a = Math.atan2(v.z - v.homeZ, v.homeX - v.x)
+        }
       }
       if (flee && dt) {
         v.a = Math.atan2(eye.z - v.z, v.x - eye.x)
@@ -127,19 +144,33 @@ export class Fauna {
       let x = v.x + cos(v.a) * v.pace * dt,
         z = v.z - sin(v.a) * v.pace * dt,
         h = w.height(x, z)
-      if (h < 0.1 || h > 99) {
-        v.a += Math.PI
-        continue
+      if (
+        h < 0.1 ||
+        h > 99 ||
+        Math.abs(w.height(x + cos(v.a), z - sin(v.a)) - h) > 0.78
+      ) {
+        if (dt) v.a += Math.PI
+        x = v.x
+        z = v.z
+        h = w.height(x, z)
       }
       v.x = x
       v.z = z
-      if (d > 62) continue
+      v.stride += dt * v.pace * (v.kind === 2 ? 16 : 7.4)
+      const graze =
+        v.pace || v.kind
+          ? 0
+          : h < 0.64
+            ? 1
+            : Math.max(0, Math.min(1, 0.54 + sin(t * 0.71 + v.homeX) * 0.86))
+      v.grazing += (graze - v.grazing) * (1 - Math.exp(-dt * (flee ? 9 : 3.7)))
+      if (d > 72) continue
       let fox = v.kind === 1,
         rabbit = v.kind === 2,
         c = fox ? 0xb65c2c : rabbit ? 0x796753 : 0x936342
-      let s = rabbit ? 0.29 : fox ? 0.52 : 1,
-        g = v.pace ? sin(t * (v.pace > 1 ? 14 : 6) + v.x) : 0
-      this.place(x, h + (rabbit ? Math.abs(g) * 0.14 : 0), z, v.a, s)
+      let s = (rabbit ? 0.29 : fox ? 0.52 : 1) * v.age,
+        g = v.pace ? sin(v.stride) : 0
+      this.place(x, h + (rabbit ? Math.abs(g) * 0.14 : g * g * 0.04), z, v.a, s)
       this.part(0, 0.87, 0, 0.69, 0.305, 0.218, c)
       for (let f of [-1, 1])
         for (let q of [-1, 1]) {
@@ -155,33 +186,90 @@ export class Fauna {
           )
           this.part(f * 0.397, 0.759, 0.126 * q, 0.171, 0.305, 0.107, c)
         }
-      let down = v.pace || fox || rabbit ? 0 : 0.52 + 0.47 * sin(t * 1.2 + x)
-      let head = fox || rabbit ? 1.09 : 1.54 - down * 1.31
+      // Rotate the neck about the shoulder and keep the skull attached.
+      const neck = 0.86 - v.grazing * 1.83 + g * 0.056
+      const len = fox || rabbit ? 0.41 : 0.83
+      const hx = 0.41 + len * cos(neck),
+        hy = 0.89 + len * sin(neck)
       this.part(
-        0.636,
-        0.5 + head * 0.5,
+        (hx + 0.41) * 0.5,
+        (hy + 0.89) * 0.5,
         0,
+        len * 0.57,
         0.162,
-        fox || rabbit ? 0.176 : 0.433,
         0.135,
         c,
-        fox || rabbit ? 0 : -0.58 - down * 1.88,
+        neck,
       )
-      this.part(0.861, head, 0, 0.225, 0.144, 0.137, c, -0.33)
-      this.part(1.06, head - 0.084, 0, 0.067, 0.059, 0.068, 0x362422)
+      const tilt = -0.24 - v.grazing * 0.76
+      this.part(hx, hy, 0, 0.205, 0.142, 0.134, c, tilt)
+      this.part(
+        hx + 0.16 * cos(tilt),
+        hy + 0.16 * sin(tilt),
+        0,
+        0.163,
+        0.093,
+        0.094,
+        c,
+        tilt,
+      )
+      this.part(
+        hx + 0.297 * cos(tilt),
+        hy + 0.297 * sin(tilt),
+        0,
+        0.043,
+        0.051,
+        0.064,
+        0x2a211f,
+      )
       for (let q of [-1, 1]) {
         this.part(
-          0.78,
-          head + 0.154,
-          0.076 * q,
-          0.059,
-          rabbit ? 0.31 : 0.141,
-          0.042,
+          hx - 0.091,
+          hy + 0.148,
+          0.094 * q,
+          0.054,
+          rabbit ? 0.318 : 0.138,
+          0.041,
           c,
           0.51,
-          q * 0.33,
+          q * 0.48 + 0.09 * sin(t * 2 + x),
         )
-        this.part(0.91, head + 0.044, 0.124 * q, 0.027, 0.023, 0.015, 0x211b19)
+        this.part(
+          hx + 0.063,
+          hy + 0.031,
+          0.12 * q,
+          0.023,
+          0.021,
+          0.017,
+          0x191712,
+        )
+        if (!fox && !rabbit && v.age > 1.014) {
+          for (let j = 0; j < 3; j++) {
+            this.part(
+              hx - 0.072 - j * 0.054,
+              hy + 0.17 + j * 0.133,
+              q * (0.099 + j * 0.058),
+              0.018,
+              0.1,
+              0.019,
+              0x715541,
+              0.35,
+              q * 0.39,
+            )
+            if (j > 0)
+              this.part(
+                hx - 0.015 - j * 0.054,
+                hy + 0.23 + j * 0.133,
+                q * (0.099 + j * 0.058),
+                0.013,
+                0.107,
+                0.012,
+                0x9a805f,
+                -0.52,
+                q * 0.13,
+              )
+          }
+        }
       }
       this.part(
         -0.625,
@@ -194,17 +282,23 @@ export class Fauna {
         0.48,
       )
     }
-    if (day > 0.25)
-      for (let i = 0; i < 52; i++) {
+    const [meadowX, meadowZ] = destination(w, 3)
+    if (day > 0.25 && U.rain.value < 0.4 && U.season.value !== 3)
+      for (let i = 0; i < 92; i++) {
         let a = t + i,
           x = sin(a * 0.71) * 2 + sin(i * 73) * 18,
           z = 8 + cos(i * 9) * 6 + cos(a) * 2
+        if (i > 44) {
+          x += meadowX
+          z += meadowZ - 17
+        }
+        if (Math.hypot(eye.x - x, eye.z - z) > 29) continue
         this.place(
           x,
-          w.height(x, z) + 1.04 + 0.31 * sin(t * 2.7 + i),
+          w.height(x, z) + 0.92 + 0.31 * sin(t * 2.7 + i),
           z,
           a,
-          0.079,
+          0.063,
         )
         for (let q of [-1, 1])
           this.part(

@@ -91,23 +91,23 @@ function atlas(tree: boolean) {
           }
         }
       } else {
-        for (let j = 0; j < 115; j++) {
+        for (let j = 0; j < 76; j++) {
           let a = r() * 6.28,
             d = Math.sqrt(r()),
-            x = 384 + Math.sin(a) * d * 294,
-            y = 294 + Math.cos(a) * d * 219
+            x = 384 + Math.sin(a) * d * (birch ? 225 : 288),
+            y = 277 + Math.cos(a) * d * (birch ? 224 : 182)
           let X = 384 + (x - 384) * 0.46,
             Y = 492 + (y - 390) * 0.47
           line(384, 552 + r() * 80, X, Y, 4, bark)
           line(X, Y, x, y, 2, bark)
           let v = 20 + r() * 24 + (460 - y) * 0.03
-          for (let k = 0; k < 340; k++) {
+          for (let k = 0; k < 248; k++) {
             let A = r() * 6.28,
               D = Math.sqrt(r()),
               u = x + 65 * Math.sin(A) * D,
               b = y + 61 * Math.cos(A) * D
             let col = 'hsl(' + (78 + r() * 33) + ' 40% ' + (v + r() * 18) + '%)'
-            leaf(u, b, 3, 6, r() * 3, col)
+            leaf(u, b, 3.5, 6.5, r() * 3, col)
             if (i == 5 && k % 16 == 0) line(u, b, u + 9, b + r() * 184, 2, col)
           }
         }
@@ -165,7 +165,7 @@ function atlas(tree: boolean) {
  kind=info.y;tint=info.z;
  st=(vec2(mod(kind,3.),1.-floor(kind/3.))+uv*.994+.003)/vec2(3.,2.);
  vec2 a=cameraPosition.xz-origin.xz;vec2 right=normalize(vec2(-a.y,a.x));
- if(length(a)<.37||(${tree ? 'false' : 'length(a)>47.||cameraPosition.y<0.'})){gl_Position=vec4(2.,2.,2.,1.);return;}
+ if(length(a)<${tree ? '32.+tint*9.' : '.37'}||(${tree ? 'false' : 'length(a)>47.||cameraPosition.y<0.'})){gl_Position=vec4(2.,2.,2.,1.);return;}
  p=origin;p.xz+=right*position.x*info.x*${tree ? '(kind<3.? .67:.94)' : '1.'};
  p.y+=uv.y*info.x;
  p.xz+=wind*uv.y*uv.y*(sin(clock*${tree ? '1.7' : '3.1'}+origin.x*.58+origin.z*.41)+.45)*info.x*${tree ? '.024' : '.21'};
@@ -177,12 +177,12 @@ function atlas(tree: boolean) {
  varying vec2 st;varying vec3 p;varying float kind,tint;uniform sampler2D atlas;
  void main(){
  vec4 a=texture2D(atlas,st);if(a.a<.32)discard;
- vec3 c=a.rgb*(.6+tint*.38);
+ vec3 c=a.rgb*(.64+tint*.38);
  if(season==2. ${tree ? '&&kind>=3.' : ''})c=vec3(c.g*1.55,c.g*(.52+tint*.6),c.b*.48);
  if(season==3.)c=mix(c,vec3(.88,.93,.97),smoothstep(.2,.55,c.g));
  float h=fract(st.y*2.);
  float light=h*.75+.18+sin(tint*45.)*.19;
- ${tree ? 'if(kind<3.)c*=vec3(.64,.72,.76);' : 'c*=1.25;light+=.26;'}
+ ${tree ? 'if(kind<3.)c*=vec3(.64,.72,.76);else c*=vec3(.91,.93,.77);' : 'c*=1.34*shadeAt(p);light+=.26;'}
  c=lit(c,light,.45+h*.64);
  gl_FragColor=vec4(fogged(c,p),1.);
  }`,
@@ -217,18 +217,25 @@ export function grove(items: number[][], tree: boolean) {
   g.boundingSphere.radius += 25
   return new T.Mesh(g, tree ? treeMat : grassMat)
 }
-const geo = new T.DodecahedronGeometry(1, 0)
+const geo = new T.IcosahedronGeometry(1, 1),
+  pebble = new T.IcosahedronGeometry(1, 0)
 const stone = new T.ShaderMaterial({
   uniforms: U,
-  vertexShader: `varying vec3 n,p;void main(){p=(instanceMatrix*vec4(position,1.)).xyz;n=mat3(instanceMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+  vertexShader: `varying vec3 n,p;void main(){vec3 shape=position;
+ vec3 seed=instanceMatrix[3].xyz;
+ float warp=sin(dot(position,vec3(3.2,1.6,2.8))+seed.x)*.12+sin(position.y*9.+position.z*3.+seed.z)*.055;
+ shape.y=clamp(shape.y,-.78,.69+.12*sin(seed.z));
+ shape.xz*=1.+warp;
+ p=(instanceMatrix*vec4(shape,1.)).xyz;n=mat3(instanceMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
   fragmentShader:
     common +
-    `varying vec3 n,p;void main(){vec3 N=normalize(n);float f=no(p.xz*.38+p.y*.1);
- vec3 c=mix(vec3(.394,.364,.345),vec3(.33,.42,.19),smoothstep(.82,1.45,N.y+f*.55));
- gl_FragColor=vec4(fogged(lit(c*(.55+f*.82),max(0.,dot(N,lightDir())),.69+N.y*.26),p),1.);}`,
+    `varying vec3 n,p;void main(){vec3 N=normalize(mix(normalize(n),normalize(cross(dFdx(p),dFdy(p))),.63));
+ float f=no(p.xz*.38+p.y*.1);
+ vec3 c=mix(rockSurface(p,N),vec3(.289,.337,.136),smoothstep(.94,1.41,N.y+f*.54));
+ gl_FragColor=vec4(fogged(lit(c*(.74+f*.56)*(.71+.29*shadeAt(p)),max(0.,dot(N,lightDir())),.69+N.y*.26),p),1.);}`,
 })
-export function stones(items: number[][]) {
-  let m = new T.InstancedMesh(geo, stone, items.length),
+export function stones(items: number[][], small = false) {
+  let m = new T.InstancedMesh(small ? pebble : geo, stone, items.length),
     o = new T.Object3D()
   items.forEach(([x, y, z, s, r], i) => {
     o.position.set(x, y, z)
@@ -243,22 +250,30 @@ export function stones(items: number[][]) {
 const wood = new T.CylinderGeometry(0.39, 1, 1, 9),
   bark = new T.ShaderMaterial({
     uniforms: U,
-    vertexShader: `varying vec3 n,p;void main(){
+    vertexShader: `varying vec3 n,p;varying float birch;void main(){birch=instanceColor.r;
  p=(instanceMatrix*vec4(position,1.)).xyz;
  n=normalize(mat3(instanceMatrix)*vec3(normal.x,0.,normal.z));
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader:
       common +
-      `varying vec3 n,p;void main(){
+      `varying vec3 n,p;varying float birch;void main(){
  vec2 uv=p.xz+vec2(.04,.019)*p.y;
  float f=no(uv*.95)+texture2D(mapN,vec2(uv.x+uv.y,p.y*.14)*.21).g*.43;
  vec3 c=mix(vec3(.165,.109,.083),vec3(.426,.319,.245),f*.75);
+ float fissure=no(p.xz*1.15+p.y*.022);
+ c*=.66+.55*smoothstep(.23,.63,fissure);
+ if(birch>.5)c=mix(vec3(.19,.148,.113),vec3(.85,.825,.73),smoothstep(.29,.38,no(vec2(p.x*.23+p.z*.33,p.y*2.))));
  c=mix(c,vec3(.218,.315,.115),smoothstep(.49,.94,no(p.xz*.13+p.y*.09)));
  gl_FragColor=vec4(fogged(lit(c,max(0.,dot(n,lightDir())),.83),p),1.);}`,
   })
-export function trunks(items: number[][]) {
-  const m = new T.InstancedMesh(wood, bark, items.length * 7),
-    o = new T.Object3D()
+export function trunkBuffer() {
+  const m = new T.InstancedMesh(wood, bark, 512 * 7)
+  m.frustumCulled = false
+  m.count = 0
+  return m
+}
+export function trunks(m: T.InstancedMesh, items: number[][]) {
+  const o = new T.Object3D()
   let k = 0
   for (let [x, y, z, h, type, t] of items) {
     let r = h * (type < 3 ? 0.012 : 0.017)
@@ -275,9 +290,10 @@ export function trunks(items: number[][]) {
       o.scale.set(width, len, width)
       o.rotation.set(0, angle, tilt, 'YXZ')
       o.updateMatrix()
+      m.setColorAt(k, new T.Color(type === 3 ? 0xffffff : 0x000000))
       m.setMatrixAt(k++, o.matrix)
     }
-    if (type !== 3) add(x, y + h * 0.31, z, r, h * 0.68, 0, 0)
+    add(x, y + h * 0.46, z, r, h * 0.976, 0, 0)
     for (let j = 0; j < 4; j++) {
       let a = j * 1.57 + t * 9,
         d = r * 1.83
@@ -295,5 +311,7 @@ export function trunks(items: number[][]) {
     if (t > 0.45) add(x + r * 2.3, y + h * 0.32, z, r * 0.25, r * 6, -1.08, 0)
   }
   m.count = k
+  m.instanceMatrix.needsUpdate = true
+  if (m.instanceColor) m.instanceColor.needsUpdate = true
   return m
 }

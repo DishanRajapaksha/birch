@@ -1,6 +1,10 @@
-import { world, rng, smooth, sat } from './world.ts'
+import { world, rng, smooth, sat, destination } from './world.ts'
 export function tile(seed: number, i: number, j: number, l: number) {
-  const { height, biome, n, channel } = world(seed),
+  const w = world(seed),
+    { height, biome, n, channel } = w,
+    [fx, fz] = destination(w, 2),
+    [mx, mz] = destination(w, 3),
+    [rx, rz] = destination(w, 5),
     size = 96,
     count = [80, 40, 20, 12, 6][l],
     step = size / count
@@ -55,15 +59,23 @@ export function tile(seed: number, i: number, j: number, l: number) {
           Math.max(0, -z - 6) / 15 +
           Math.max(0, z - 17) / 12,
       )
+      const glade = Math.hypot(x - fx, (z - fz + 3) * 0.66)
+      const meadow = Math.hypot(x - mx, (z - mz + 10) * 0.75)
+      clear *=
+        smooth(4.5, 8, glade) *
+        smooth(14, 30, meadow) *
+        smooth(3, 6, Math.hypot(x - rx, z - rz))
       if (chance < (forest * 0.35 + 0.008) * clear && h > 1) {
         let species =
-          type < 0.69 || temp < 0.58
-            ? Math.floor(rot * 3)
-            : h < 3 && wet > 0.61
-              ? 5
-              : type < 0.92
-                ? 3
-                : 4
+          glade < 28 && type < 0.58
+            ? 3
+            : type < 0.69 || temp < 0.58
+              ? Math.floor(rot * 3)
+              : h < 3 && wet > 0.61
+                ? 5
+                : type < 0.92
+                  ? 3
+                  : 4
         trees.push([
           x,
           h - 0.42 - l * 0.32,
@@ -90,17 +102,22 @@ export function tile(seed: number, i: number, j: number, l: number) {
   if (l < 3 && j === -4)
     for (let q = 0; q < 270; q++) {
       const z = -290 - rand() * 14,
-        x = channel(z) + (rand() < 0.5 ? -1 : 1) * (5 + rand() * 14)
+        x = channel(z) + (rand() < 0.5 ? -1 : 1) * (6.8 + rand() * 12)
       if (Math.floor(x / 96) !== i) continue
       let h = height(x, z)
-      rocks.push([x, h - 0.4, z, 1.1 + rand() * 4.4, rand()])
+      rocks.push([x, h - 0.71, z, 1.3 + rand() * 4.9, rand()])
     }
   if (l < 2)
     for (let a = 0; a < 700; a++) {
       let x = (i + rand()) * size,
         z = (j + rand()) * size,
         h = height(x, z)
-      if (h > -1 && h < 119 && rand() < (h < 1.5 ? 0.53 : 0.18))
+      if (
+        h > -1 &&
+        h < 119 &&
+        !(z < -282 && z > -308 && Math.abs(x - channel(z)) < 12) &&
+        rand() < (h < 1.5 ? 0.53 : 0.18)
+      )
         rocks.push([
           x,
           h - 0.13,
@@ -126,7 +143,9 @@ export function tile(seed: number, i: number, j: number, l: number) {
       let type =
         h < 0.4
           ? 4
-          : rand() < 0.12 + n(x / 5, z / 5) * 0.12
+          : rand() <
+              (Math.hypot(x - mx, z - mz) < 32 ? 0.27 : 0.09) +
+                n(x / 5, z / 5) * 0.14
             ? 1 + Math.floor(rand() * 3)
             : forest > 0.6 && rand() < 0.13
               ? 5

@@ -33,11 +33,20 @@ export function world(seed: number) {
       mix(Math.max(-18, coast * 0.32), hills, smooth(4, 93, coast)) +
       f * 0.44 +
       n(x, z) * 0.085
-    let u = x + 32 * b,
-      v = z + 10 * c
+    // Long folds carry the silhouette. Suppress the short meadow
+    // undulations above the tree line so the snowfields have broad faces.
+    const alpine = smooth(315, 565, d)
+    h -= alpine * (b * 7 + c * 4.7 + f * 0.34)
+    let u = x + 18 * b,
+      v = z + 4 * c
     let ridge = 1 - Math.abs(n(u / 280, v / 320))
     let mass =
-      145 + 105 * n(x / 460, z / 480) + ridge * 152 - 50 * Math.abs(c) + f * 6
+      142 +
+      105 * n(x / 460, z / 480) +
+      ridge * 152 -
+      29 * Math.abs(n((u + 0.37 * v) / 104, v / 85)) -
+      8 * Math.abs(c) +
+      f * 1.35
     let gap = 1 - 0.79 * smooth(460, 100, Math.abs(x + z * 0.33))
     h +=
       smooth(225, 680, d) * mass * 0.7 * gap +
@@ -66,3 +75,58 @@ export function world(seed: number) {
   return { height, n, biome, river, channel, seed }
 }
 export type World = ReturnType<typeof world>
+
+const locations = new Map<number, number[]>()
+let cachedSeed: number
+export function destination(w: World, i: number) {
+  if (cachedSeed !== w.seed) {
+    cachedSeed = w.seed
+    locations.clear()
+  }
+  const cached = locations.get(i)
+  if (cached) return cached
+  let coords = [
+    [0, 15],
+    [w.channel(-291) + 1, -250],
+    [-170, -46],
+    [95, 69],
+    [-278, -615],
+    [73, -10],
+  ]
+  let [x, z] = coords[i]
+  if (i === 2 || i === 3 || i === 5 || i === 4) {
+    let best = -100,
+      X = x,
+      Z = z
+    for (let a = X - 84; a < X + 84; a += 4)
+      for (let b = Z - 72; b < Z + 72; b += 4) {
+        let h = w.height(a, b),
+          { forest } = w.biome(a, b, h)
+        let score =
+          i === 4
+            ? h
+            : i === 5
+              ? -Math.abs(h - 0.65)
+              : h < 2 || h > 28
+                ? -10
+                : (i === 2 ? forest : -forest) -
+                  Math.abs(w.height(a, b - 4) - h) * 0.15
+        if (i === 3) {
+          for (let off of [-12, 0, 12]) {
+            let hh = w.height(a + off, b - 16)
+            score -=
+              w.biome(a + off, b - 16, hh).forest * 0.56 +
+              Math.abs(hh - h) * 0.045
+          }
+        }
+        if (score > best) {
+          best = score
+          x = a
+          z = b
+        }
+      }
+  }
+
+  locations.set(i, [x, z])
+  return [x, z]
+}

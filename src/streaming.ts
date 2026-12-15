@@ -1,8 +1,16 @@
 import * as T from 'three'
 import { land } from './terrain'
-import { grove, stones, trunks } from './vegetation'
+import { grove, stones, trunks, trunkBuffer } from './vegetation'
 import { tile } from './tile'
+import { Canopy } from './canopy'
+import { projectShade } from './shade'
 export class Landscape {
+  rocks = new Map<string, number[][]>()
+  shadeKey = ''
+  nearby = new Map<string, number[][]>()
+  canopy = new Canopy()
+  wood = trunkBuffer()
+  revision = 0
   root = new T.Group()
   chunks = new Map<string, { l: number; g: T.Group }>()
   pending = new Set<string>()
@@ -16,6 +24,7 @@ export class Landscape {
   seed = 0
   last = ''
   constructor() {
+    this.root.add(this.canopy.mesh, this.wood)
     for (let w of this.workers)
       w.onmessage = (e) => {
         const { seed, key, l, data } = e.data
@@ -29,6 +38,8 @@ export class Landscape {
   drop(key: string) {
     let old = this.chunks.get(key)
     if (!old) return
+    this.rocks.delete(key)
+    if (this.nearby.delete(key)) this.revision++
     this.root.remove(old.g)
     this.chunks.delete(key)
     old.g.children.forEach((m) =>
@@ -48,16 +59,30 @@ export class Landscape {
     geo.computeVertexNormals()
     g.add(new T.Mesh(geo, land))
     if (data.trees.length) g.add(grove(data.trees, true))
-    if (l === 0 && data.trees.length) g.add(trunks(data.trees))
+    if (l < 2 && data.trees.length) {
+      this.nearby.set(key, data.trees)
+      this.revision++
+    }
     if (data.plants.length) g.add(grove(data.plants, false))
-    if (data.rocks.length)
-      g.add(
-        stones(l === 0 ? data.rocks : data.rocks.filter((r) => r[3] > 0.78)),
-      )
+    if (l < 2) this.rocks.set(key, data.rocks)
+    if (data.rocks.length) {
+      const large = data.rocks.filter((r) => r[3] > 0.78)
+      if (large.length) g.add(stones(large))
+      if (!l) {
+        const small = data.rocks.filter((r) => r[3] <= 0.78)
+        if (small.length) g.add(stones(small, true))
+      }
+    }
     this.root.add(g)
     this.chunks.set(key, { g, l })
   }
   update(p: T.Vector3, seed: number, distance: number) {
+    this.canopy.update(p, this.nearby, this.revision)
+    if (this.shadeKey !== this.canopy.last) {
+      projectShade(p, this.nearby, this.rocks)
+      trunks(this.wood, this.canopy.local)
+      this.shadeKey = this.canopy.last
+    }
     let x = Math.round(p.x / 32) / 3,
       z = Math.round(p.z / 32) / 3,
       high = p.y > 150

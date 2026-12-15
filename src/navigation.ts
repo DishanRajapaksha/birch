@@ -1,3 +1,4 @@
+import { destination } from './world'
 import * as T from 'three'
 import { type World } from './world'
 import { $, toggle, close, modes, places } from './ui'
@@ -92,56 +93,16 @@ export class Navigator {
     this.velocity.set(0, 0, 0)
   }
   travel(w: World, i: number) {
-    let coords = [
-      [0, 15],
-      [w.channel(-291) + 1, -250],
-      [-170, -46],
-      [95, 69],
-      [-278, -615],
-      [73, -10],
-    ]
-    let [x, z] = coords[i]
-    if (i === 2 || i === 3 || i === 5 || i === 4) {
-      let best = -100,
-        X = x,
-        Z = z
-      for (let a = X - 84; a < X + 84; a += 4)
-        for (let b = Z - 72; b < Z + 72; b += 4) {
-          let h = w.height(a, b),
-            { forest } = w.biome(a, b, h)
-          let score =
-            i === 4
-              ? h
-              : i === 5
-                ? -Math.abs(h - 0.65)
-                : h < 2 || h > 28
-                  ? -10
-                  : (i === 2 ? forest : -forest) -
-                    Math.abs(w.height(a, b - 4) - h) * 0.15
-          if (i === 3) {
-            for (let off of [-12, 0, 12]) {
-              let hh = w.height(a + off, b - 16)
-              score -=
-                w.biome(a + off, b - 16, hh).forest * 0.56 +
-                Math.abs(hh - h) * 0.045
-            }
-          }
-          if (score > best) {
-            best = score
-            x = a
-            z = b
-          }
-        }
-    }
+    let [x, z] = destination(w, i)
     this.cam.position.set(
       x,
       Math.max(0, w.height(x, z)) +
-        (i === 0 ? 3.3 : i === 4 ? 28 : i === 1 ? 12 : 2.3),
+        (i === 0 ? 3.3 : i === 4 ? 61 : i === 1 ? 12 : 2.3),
       z,
     )
     this.cam.rotation.set(
-      i === 1 ? 0.19 : i === 4 ? -0.4 : -0.066,
-      i === 4 ? Math.PI : i === 1 ? 0.023 : 0,
+      i === 1 ? 0.19 : i === 4 ? -0.415 : -0.066,
+      i === 4 ? Math.atan2(x, z + 100) : i === 1 ? 0.023 : 0,
       0,
       'YXZ',
     )

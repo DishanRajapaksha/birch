@@ -1,3 +1,4 @@
+import { Understory } from './understory'
 import * as T from 'three'
 import { world } from './world'
 import { Landscape } from './streaming'
@@ -21,6 +22,8 @@ setup()
 import { soundscape } from './audio'
 import { motes } from './weather'
 import { Fauna } from './wildlife'
+const groundcover = new Understory()
+scene.add(groundcover.root)
 const audio = soundscape(),
   particles = motes(),
   fauna = new Fauna(),
@@ -89,9 +92,10 @@ $('save').onclick = () => {
     Math.max(2, 3000 / innerWidth),
   )
   renderer.setPixelRatio(s)
-  fauna.mesh.visible = particles.visible = false
+  groundcover.root.visible = fauna.mesh.visible = particles.visible = false
   reflect(renderer, scene, camera, 1536)
   fauna.mesh.visible = particles.visible = true
+  groundcover.update(w, camera.position)
   renderer.render(scene, camera)
   renderer.domElement.toBlob((blob) => {
     if (!blob) return
@@ -154,6 +158,7 @@ function loop(now: number) {
   sunlight.position.copy(U.sun.value)
   sunlight.intensity = U.day.value * 1.7
   fauna.tick(w, camera.position, t, frozen ? 0 : dt)
+  groundcover.update(w, camera.position)
   audio(
     w,
     camera.position,
@@ -164,10 +169,16 @@ function loop(now: number) {
     nav.mode === 0 && nav.velocity.length() > 0.3,
     bolt,
   )
-  if (frame++ % (scale < 0.8 ? 4 : 2) === 0 || nav.velocity.length() > 1) {
-    fauna.mesh.visible = particles.visible = false
+  frame++
+  if (
+    frame === 1 ||
+    frame % (scale < 0.8 ? 4 : 2) === 0 ||
+    (nav.velocity.length() > 1 && scale > 0.8)
+  ) {
+    groundcover.root.visible = fauna.mesh.visible = particles.visible = false
     reflect(renderer, scene, camera, scale < 0.8 ? 320 : 768)
     fauna.mesh.visible = particles.visible = true
+    groundcover.update(w, camera.position)
   }
   renderer.render(scene, camera)
   if ((frame % 30 === 0 || frame === 5) && $('quality').value === 'Adaptive') {

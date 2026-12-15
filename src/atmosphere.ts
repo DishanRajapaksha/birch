@@ -1,5 +1,7 @@
 import * as T from 'three'
-import { world, smooth } from './world'
+import { coverMap, coverCentre } from './shade'
+import { world, smooth, rng } from './world'
+const grain = rng(1941)
 const noise = new Uint8Array(512 * 512 * 4),
   { n } = world(737)
 for (let y = 0; y < 512; y++)
@@ -18,7 +20,7 @@ for (let y = 0; y < 512; y++)
     }
     let a = (y * 512 + x) * 4
     noise[a] = Math.min(255, Math.max(0, 128 + v * 72))
-    noise[a + 1] = Math.random() * 255
+    noise[a + 1] = grain() * 255
     noise[a + 2] = 128 + 120 * n(x / 6, y / 6)
     noise[a + 3] = 255
   }
@@ -31,6 +33,8 @@ tex.needsUpdate = true
 const u = (value: any) => ({ value })
 export const U = {
   clock: u(0),
+  coverMap: u(coverMap),
+  coverCentre: u(coverCentre),
   sun: u(new T.Vector3()),
   day: u(1),
   gold: u(0),
@@ -66,7 +70,7 @@ export function light(
   U.cloud.value = cover
   U.season.value = season
   U.mist.value =
-    0.00185 +
+    0.00149 +
     rain * 0.006 +
     cover * 0.00075 +
     smooth(2, 0, Math.abs(hour - 6)) * 0.004
@@ -75,9 +79,28 @@ export const common = `
 uniform float clock,day,gold,cloud,rain,season,mist,flash,range;
 uniform vec3 sun;
 uniform vec2 wind;
-uniform sampler2D mapN;
+uniform sampler2D mapN,coverMap;uniform vec2 coverCentre;
 float no(vec2 uv){return texture2D(mapN,uv).r;}
 vec3 lightDir(){return day>.35?sun:normalize(vec3(-sun.x,.17-sun.y*.68,-.86));}
+float shadeAt(vec3 p){
+ vec2 q=(p.xz-coverCentre)/128.;
+ float fall=1.-smoothstep(.27,.43,length(q));
+ if(fall<=.001)return 1.;
+ vec2 axis=lightDir().xz/(128.*max(.32,lightDir().y));
+ float cavity=texture2D(coverMap,q+.5).r;
+ float leaf=max(texture2D(coverMap,q+.5+axis*4.5).g,texture2D(coverMap,q+.5+axis*8.3).b);
+ float dapple=smoothstep(.19,.63,no(p.xz*.088+wind*.008*clock));
+ return 1.-fall*min(.72,.56*cavity+.63*leaf*(.38+dapple*.69)*(1.-cloud*.69));
+}
+vec3 rockSurface(vec3 p,vec3 N){
+ vec2 q=vec2(p.x+p.z*.63,p.y*.73+p.z*.32);
+ float bed=no(q*.017),vein=no(q*vec2(.117,.49)+bed*.18);
+ float grit=texture2D(mapN,q*.076).g;
+ float fissure=abs(no(q*vec2(.073,.19)+bed*.041)-.48);
+ float bands=sin(q.y*4.4+bed*19.+vein*1.64);
+ vec3 granite=mix(vec3(.224,.23,.239),vec3(.61,.574,.504),bed*.68+vein*.32);
+ return granite*(.75+.41*grit+bands*.061)*(.58+.42*smoothstep(.0,.041,fissure))*(.88+.12*N.y);
+}
 vec3 air(vec3 d){
  vec3 horizon=mix(vec3(.76,.84,.88),vec3(1.,.793,.54),gold);
  horizon=mix(horizon,vec3(.68,.725,.76)-rain*.21,cloud);
@@ -85,9 +108,27 @@ vec3 air(vec3 d){
 }
 vec3 fogged(vec3 c,vec3 p){
  vec3 v=p-cameraPosition;float dist=length(v);vec3 d=normalize(v);
- float a=dist*mist*clamp(1.-(p.y+abs(cameraPosition.y))*.00098,.35,1.)+.32*(1.-exp(-dist*.011))*exp(-abs(p.y)*.056);
- vec3 haze=mix(mix(vec3(.244,.386,.526),vec3(.39,.417,.512),gold)*(.36+.64*day),air(d),smoothstep(0.,2.48,a));
- return mix(c+flash,haze,max(1.-exp(-a),smoothstep(range*.78,range,dist)));
+ float a=dist*mist*clamp(1.-(p.y+abs(cameraPosition.y))*.00098,.35,1.)+.33*(1.-exp(-dist*.011))*exp(-abs(p.y)*.056);
+ float banks=no(p.xz*.003+wind*clock*.00028);
+ a+=smoothstep(.28,.77,banks)*exp(-abs(p.y-23.)*.046)*smoothstep(10.,170.,dist)*(.19+.43*gold+cloud*.35);
+ a+=smoothstep(.51,.77,banks)*exp(-abs(p.y-147.)*.026)*smoothstep(50.,210.,dist)*(.33+cloud*.68);
+ vec3 haze=mix(mix(vec3(.244,.386,.526),vec3(.32,.37,.469),gold)*(.36+.64*day),air(d),smoothstep(0.,2.48,a));
+ vec3 result=mix(c+flash,haze,max(1.-exp(-a),smoothstep(range*.78,range,dist)));
+ // Integrate low sunlight through the canopy layer along the view ray.
+ float facing=max(0.,dot(d,sun));
+ if(day>.35&&facing>.5&&cameraPosition.y>0.&&cameraPosition.y<75.&&cloud<.85){
+   vec2 beam=sun.xz/max(.26,sun.y);
+   float visibility=0.;
+   for(int k=0;k<4;k++){
+     vec3 spot=cameraPosition+d*min(dist,32.)*(float(k)+.5)*.25;
+     vec2 q=(spot.xz-coverCentre+beam*(7.-(spot.y-cameraPosition.y)))/128.+.5;
+     float cover=texture2D(coverMap,q).g;
+     visibility+=exp(-cover*6.)*.25;
+   }
+   float forest=texture2D(coverMap,(cameraPosition.xz-coverCentre)/128.+.5).g;
+   result+=vec3(1.,.81,.46)*pow(facing,3.)*visibility*min(1.,forest*3.)*smoothstep(.3,23.,dist)*(.18+.08*gold)*(1.-cloud);
+ }
+ return result;
 }
 vec3 lit(vec3 c,float diffuse,float ao){
  vec3 amb=mix(vec3(.21,.323,.52),vec3(.52,.59,.69)-gold*.145,day);
@@ -110,14 +151,21 @@ export const sky = new T.Mesh(
  varying vec3 ray;
  void main(){
  vec3 d=normalize(ray);float h=max(.001,d.y),s=length(d-sun);
- vec3 blue=mix(vec3(.195,.482,.732),vec3(.22,.357,.55),gold);
+ vec3 blue=mix(vec3(.195,.482,.732),vec3(.174,.328,.538),gold);
  vec3 top=mix(vec3(.016,.033,.092),mix(blue,vec3(.42,.48,.546)-rain*.23,cloud),day);
  vec3 c=mix(air(d),top,1.-exp(-h*3.4));
  vec2 uv=d.xz/(h+.055)*vec2(.094,.17)+clock*.0016*wind;
- float f=no(uv)*.68+.22*no(uv*3.)+.1*no(uv*9.);
- float clouds=smoothstep(.55,.746,f+cloud*.39)*smoothstep(.018,.2,h);
+ vec2 drift=uv+no(uv*.72)*.09;
+ float wisp=no(drift*vec2(9.,21.));
+ float f=no(drift)*.61+.22*no(drift*3.)+.11*no(drift*9.)+.06*wisp;
+ float wisps=smoothstep(.52,.76,wisp*.41+no(uv*vec2(1.2,3.9))*.59);
+ c+=vec3(.18,.15,.135)*wisps*day*smoothstep(.08,.3,h);
+ float clouds=smoothstep(.52,.698,f+cloud*.39)*smoothstep(.018,.2,h);
  c=mix(c,mix(vec3(.078,.119,.203),mix(vec3(1.,.978,.918),vec3(.99,.793,.632),gold)-cloud*(.18+f*.32),day),clouds);
- float glow=(.32*exp(-s*6.)+.49*exp(-s*20.)+.95*(1.-smoothstep(.017,.019,s)))*(1.-cloud)*(1.-clouds*.7);
+ float rim=clamp((f-no(drift+sun.xz*.018))*4.,0.,1.);
+ c+=vec3(.26,.176,.081)*rim*clouds*day*(1.-cloud);
+ c-=vec3(.13,.111,.072)*clouds*smoothstep(.59,.89,f)*day;
+ float glow=(.32*exp(-s*6.)+.37*exp(-s*20.)+.95*(1.-smoothstep(.013,.014,s)))*(1.-cloud)*(1.-clouds*.7);
  c+=vec3(1.,.855,.53)*glow;
  vec2 star=floor(d.xy*620.+d.z*270.);
  c+=(1.-day)*(1.-clouds)*(step(.998,fract(sin(dot(star,vec2(12.99,78.233)))*43758.54))*.67+1.-smoothstep(.019,.022,length(d-lightDir()/length(lightDir()))));

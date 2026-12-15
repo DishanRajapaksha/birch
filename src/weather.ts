@@ -36,7 +36,12 @@ export function motes() {
  float f=fract(t*.66+position.y);
  p=vec3(fallsX+(position.x-.5)*15.,3.+f*(1.+position.z*5.),-291.+position.z*6.+f*5.);
  color=vec4(.88,.957,1.,(1.-f)*.21*(day*.8+.2));
- gl_PointSize=min(72.,130./max(1.,length(p-cameraPosition)));
+ if(gl_VertexID>7099){
+   float drop=fract(position.z+t*.54);
+   p=vec3(fallsX+(position.x-.5)*(12.+drop*4.),37.-34.*drop*drop,-301.+drop*12.5+position.y*2.5);
+   color.a=(.1+.24*drop)*(.23+.77*day);
+   gl_PointSize=clamp((15.+drop*95.)/length(p-cameraPosition),1.,18.);
+ }else gl_PointSize=min(92.,480./max(1.,length(p-cameraPosition)));
  }
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  }`,
