@@ -1,6 +1,6 @@
 import { clouds, createCloudRenderer } from './index.mjs'
 
-const canvas = new OffscreenCanvas(896, 896)
+const canvas = new OffscreenCanvas(2048, 2048)
 const initialization = createCloudRenderer(canvas)
 let previous, anchorX, anchorZ
 self.onmessage = async ({ data }) => {
@@ -57,7 +57,7 @@ self.onmessage = async ({ data }) => {
     },
     { position, metres, yaw: 0, pitch: 0, fov: 90 },
     time,
-    { quality: 0, history: 0.65 },
+    { quality: 2, history: 0.88 },
   )
   const frame = canvas.transferToImageBitmap()
   self.postMessage(frame, [frame])
