@@ -55,3 +55,9 @@ The designed hydrology and wildlife population are concentrated around the start
 ## Libraries
 
 Three.js renders WebGL, simplex-noise supplies noise functions and Lucide supplies control icons. Inter and Cormorant Garamond are locally packaged through Fontsource. See [third-party notices](public/licenses.txt). Vite, TypeScript and Playwright are development tools.
+
+### Volumetric sky
+
+Birch uses the stratocumulus renderer from [Cloud Lab](https://github.com/lovisdotio/cloud-lab/tree/ca81df1/engine) by Lovis Odin, under the [MIT license](public/cloud-lab/LICENSE). The local fork renders an upper hemisphere with transparent sky in a WebGL 2 worker. Birch samples that panorama in its sky sphere and reflections. Sun angles and weather are quantized to reuse the volume caches. Wind advances simulation time. The procedural sky remains available during startup and if worker initialization fails.
+
+Run `node cloud-check.mjs` with the dev server running to check cloud opacity and open sky in Chromium.

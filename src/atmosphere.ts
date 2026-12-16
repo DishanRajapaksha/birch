@@ -47,6 +47,36 @@ export const U = {
   mapN: u(tex),
   range: u(1100),
 }
+const panorama = new T.Texture<ImageBitmap>()
+panorama.wrapS = T.RepeatWrapping
+panorama.minFilter = T.LinearFilter
+panorama.generateMipmaps = false
+const ready = u(0)
+let worker: Worker | undefined
+let pending = false
+let nextFrame = 0
+let phase = 0
+let lastTime = 0
+if (typeof OffscreenCanvas !== 'undefined') {
+  worker = new Worker(import.meta.env.BASE_URL + 'cloud-lab/worker.mjs', {
+    type: 'module',
+  })
+  worker.onmessage = ({ data }: MessageEvent<ImageBitmap>) => {
+    panorama.image?.close()
+    panorama.image = data
+    panorama.needsUpdate = true
+    ready.value = 1
+    pending = false
+  }
+  worker.onerror = () => {
+    worker?.terminate()
+    worker = undefined
+    ready.value = 0
+    panorama.image?.close()
+    panorama.dispose()
+  }
+}
+
 export function light(
   hour: number,
   t: number,
@@ -61,6 +91,21 @@ export function light(
     .normalize()
   U.day.value = smooth(-0.23, 0.1, U.sun.value.y)
   U.gold.value = smooth(0.52, 0.01, Math.abs(U.sun.value.y)) * (1 - cover)
+  phase += (t - lastTime) * wind
+  lastTime = t
+  // Bound GPU work and reuse the baked visibility volume between sun changes.
+  if (worker && !pending && performance.now() >= nextFrame) {
+    pending = true
+    nextFrame = performance.now() + 125
+    const { x, y, z } = U.sun.value
+    worker.postMessage({
+      time: phase,
+      cover: Math.round(cover * 10) / 10,
+      bearing: Math.round((Math.atan2(x, z) * 180) / Math.PI),
+      elevation: Math.max(2, Math.round((Math.asin(y) * 180) / Math.PI)),
+      lighting: cover > 0.7 ? 'storm' : U.gold.value > 0.4 ? 'gold' : 'alpine',
+    })
+  }
   U.clock.value = t
   U.wind.value.set(
     wind * (0.7 + 0.3 * Math.sin(t * 0.33)),
@@ -139,7 +184,7 @@ vec3 lit(vec3 c,float diffuse,float ao){
 export const sky = new T.Mesh(
   new T.SphereGeometry(2650, 40, 24),
   new T.ShaderMaterial({
-    uniforms: U,
+    uniforms: { ...U, panorama: u(panorama), ready },
     side: T.BackSide,
     depthWrite: false,
     vertexShader: `
@@ -148,23 +193,33 @@ export const sky = new T.Mesh(
     fragmentShader:
       common +
       `
+ uniform sampler2D panorama;
+ uniform float ready;
  varying vec3 ray;
  void main(){
  vec3 d=normalize(ray);float h=max(.001,d.y),s=length(d-sun);
  vec3 blue=mix(vec3(.195,.482,.732),vec3(.174,.328,.538),gold);
  vec3 top=mix(vec3(.016,.033,.092),mix(blue,vec3(.42,.48,.546)-rain*.23,cloud),day);
  vec3 c=mix(air(d),top,1.-exp(-h*3.4));
+ float clouds;
+ if(ready>.5){
+   // ImageBitmap keeps the canvas top row (zenith) at v=0.
+   vec4 layer=texture2D(panorama,vec2(atan(d.x,d.z)/6.2831853,1.-asin(min(h,1.))/1.5707963));
+   clouds=layer.a*smoothstep(.018,.15,h);
+   c=mix(c,layer.rgb*mix(vec3(.09,.14,.24),vec3(1.-rain*.24),day),clouds);
+ }else{
  vec2 uv=d.xz/(h+.055)*vec2(.094,.17)+clock*.0016*wind;
  vec2 drift=uv+no(uv*.72)*.09;
  float wisp=no(drift*vec2(9.,21.));
  float f=no(drift)*.61+.22*no(drift*3.)+.11*no(drift*9.)+.06*wisp;
  float wisps=smoothstep(.52,.76,wisp*.41+no(uv*vec2(1.2,3.9))*.59);
  c+=vec3(.18,.15,.135)*wisps*day*smoothstep(.08,.3,h);
- float clouds=smoothstep(.52,.698,f+cloud*.39)*smoothstep(.018,.2,h);
+ clouds=smoothstep(.52,.698,f+cloud*.39)*smoothstep(.018,.2,h);
  c=mix(c,mix(vec3(.078,.119,.203),mix(vec3(1.,.978,.918),vec3(.99,.793,.632),gold)-cloud*(.18+f*.32),day),clouds);
  float rim=clamp((f-no(drift+sun.xz*.018))*4.,0.,1.);
  c+=vec3(.26,.176,.081)*rim*clouds*day*(1.-cloud);
  c-=vec3(.13,.111,.072)*clouds*smoothstep(.59,.89,f)*day;
+ }
  float glow=(.32*exp(-s*6.)+.37*exp(-s*20.)+.95*(1.-smoothstep(.013,.014,s)))*(1.-cloud)*(1.-clouds*.7);
  c+=vec3(1.,.855,.53)*glow;
  vec2 star=floor(d.xy*620.+d.z*270.);
