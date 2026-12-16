@@ -6,9 +6,10 @@ layout(location=2) out vec4 c;
 layout(location=3) out vec4 d;
 
 #ifdef BUILD_FIELD
+uniform float coverage;
 vec4 sampleVolume(vec3 uv){
   // Move the density boundary with Birch weather before baking shadows.
-  float f=structure(world(uv)) + .28*(1.15-erosion);
+  float f=structure(world(uv)) + (coverage-.7)*(blanket()?.4:.16);
   vec3 edge=abs(uv-.5);
   float wall=blanket()?edge.y:max(max(edge.x,edge.z),edge.y);
   f=mix(f,-.5,smoothstep(.456,.498,wall));

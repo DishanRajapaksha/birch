@@ -1,3 +1,4 @@
+import { cloudOptions } from './clouds'
 import * as T from 'three'
 import { coverMap, coverCentre } from './shade'
 import { world, smooth, rng } from './world'
@@ -84,6 +85,8 @@ export function light(
   rain: number,
   wind: number,
   season: number,
+  weather: string,
+  heading: number,
 ) {
   let a = ((hour - 6) * Math.PI) / 12
   U.sun.value
@@ -99,6 +102,7 @@ export function light(
     nextFrame = performance.now() + 125
     const { x, y, z } = U.sun.value
     worker.postMessage({
+      ...cloudOptions(weather, Math.round(cover * 10) / 10, heading),
       time: phase,
       cover: Math.round(cover * 10) / 10,
       bearing: Math.round((Math.atan2(x, z) * 180) / Math.PI),

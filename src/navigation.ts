@@ -9,6 +9,8 @@ export class Navigator {
   stick = new T.Vector2()
   start = new T.Vector3()
   elapsed = 0
+  thrust = new Set<string>()
+  turn = 0
   constructor(
     public cam: T.PerspectiveCamera,
     public canvas: HTMLCanvasElement,
@@ -23,7 +25,7 @@ export class Navigator {
       this.keys.add(e.code)
       if (e.repeat) return
       if (e.code === 'KeyH') toggle()
-      if (+e.key >= 1 && +e.key <= 4) this.change(+e.key - 1)
+      if (+e.key >= 1 && +e.key <= modes.length) this.change(+e.key - 1)
       if (e.code === 'Space') {
         e.preventDefault()
         $('freeze').click()
@@ -31,7 +33,18 @@ export class Navigator {
       if (e.code === 'KeyP') $('save').click()
     })
     addEventListener('keyup', (e) => this.keys.delete(e.code))
-    addEventListener('blur', () => this.keys.clear())
+    addEventListener('blur', () => {
+      this.keys.clear()
+      this.thrust.clear()
+    })
+    for (const id of ['rise', 'boost', 'dive']) {
+      const button = $(id)
+      button.onpointerdown = (e) => {
+        button.setPointerCapture(e.pointerId)
+        this.thrust.add(id)
+      }
+      button.onlostpointercapture = () => this.thrust.delete(id)
+    }
     let x = 0,
       y = 0,
       last = 0
@@ -45,6 +58,7 @@ export class Navigator {
     }
     canvas.onpointermove = (e) => {
       if (!canvas.hasPointerCapture(e.pointerId)) return
+      if (this.mode === 4) this.turn += (e.clientX - x) * 0.004
       cam.rotation.y -= (e.clientX - x) * 0.004
       cam.rotation.x = T.MathUtils.clamp(
         cam.rotation.x - (e.clientY - y) * 0.004,
@@ -82,6 +96,12 @@ export class Navigator {
   }
   change(i: number) {
     this.mode = i
+    this.turn = 0
+    this.thrust.clear()
+    $('flight').hidden = i !== 4
+    this.cam.rotation.z = 0
+    this.cam.fov = 58
+    this.cam.updateProjectionMatrix()
     $('mode').value = modes[i]
     modes.forEach((_, j) => $('m' + j).classList.toggle('active', i === j))
     if (i === 3) {
@@ -90,7 +110,8 @@ export class Navigator {
     } else if (this.cam.rotation.x < -0.88) this.cam.rotation.x = -0.12
     this.start.copy(this.cam.position)
     this.elapsed = 0
-    this.velocity.set(0, 0, 0)
+    this.velocity.set(0, i === 4 ? 65 : 0, 0)
+    if (i === 4) this.cam.rotation.x = 0.12
   }
   travel(w: World, i: number) {
     let [x, z] = destination(w, i)
@@ -120,7 +141,20 @@ export class Navigator {
       0,
       k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp') + this.stick.y,
     )
-    if (this.mode === 1) v.applyQuaternion(cam.quaternion)
+    const soar = this.mode === 4
+    const boost =
+      soar && !!(k('ShiftLeft', 'ShiftRight') || this.thrust.has('boost'))
+    if (soar) {
+      if (boost && v.z === 0) v.z = -1
+      speed = Math.min(240, +$('speed').value * (boost ? 16 : 4))
+      const bank = T.MathUtils.clamp(-v.x * 0.23 - this.turn * 1.6, -0.46, 0.46)
+      cam.rotation.z = T.MathUtils.damp(cam.rotation.z, bank, 6, dt)
+      this.turn *= Math.exp(-dt * 8)
+      cam.fov = T.MathUtils.damp(cam.fov, boost ? 84 : 64, 4, dt)
+      cam.updateProjectionMatrix()
+      v.applyEuler(new T.Euler(cam.rotation.x, cam.rotation.y, 0, 'YXZ'))
+      v.y += Number(this.thrust.has('rise')) - Number(this.thrust.has('dive'))
+    } else if (this.mode === 1) v.applyQuaternion(cam.quaternion)
     else v.applyAxisAngle(new T.Vector3(0, 1, 0), cam.rotation.y)
     v.y += k('KeyE') - k('KeyQ')
     if (this.mode === 2 && !frozen) {
@@ -136,8 +170,10 @@ export class Navigator {
       )
     } else {
       this.velocity.lerp(
-        v.clampLength(0, 1).multiplyScalar(speed * [0.29, 1, 1, 4][this.mode]),
-        1 - Math.exp(-dt * 7),
+        v
+          .clampLength(0, 1)
+          .multiplyScalar(speed * [0.29, 1, 1, 4, 1][this.mode]),
+        1 - Math.exp(-dt * (soar ? 3 : 7)),
       )
       p.addScaledVector(this.velocity, dt)
     }
@@ -147,5 +183,13 @@ export class Navigator {
     p.y =
       this.mode === 0 ? Math.max(0, h) + 1.72 : Math.max(h + 1.45, 0.82, p.y)
     p.y = Math.min(p.y, 1350)
+    if (soar) {
+      if (p.y === 1350 || p.y === Math.max(h + 1.45, 0.82)) this.velocity.y = 0
+      $('telemetry').textContent =
+        Math.round(this.velocity.length() * 3.6) +
+        ' km/h  ·  ' +
+        Math.round(p.y) +
+        ' m'
+    }
   }
 }

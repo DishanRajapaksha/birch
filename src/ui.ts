@@ -1,3 +1,4 @@
+import { cloudPanel, setupClouds } from './clouds'
 import './style.css'
 import {
   createElement,
@@ -8,6 +9,7 @@ import {
   SlidersHorizontal,
   Footprints,
   Feather,
+  Rocket,
   Clapperboard,
   Mountain,
   Keyboard,
@@ -30,7 +32,7 @@ export const $ = (s: string) => document.getElementById(s) as HTMLInputElement
 const icon = (i: IconNode) => createElement(i).outerHTML
 const btn = (id: string, name: string, i: IconNode) =>
   `<button class="glass" id="${id}" title="${name}" aria-label="${name}">${icon(i)}</button>`
-export const modes = ['Walk', 'Fly', 'Cinematic', 'Miniature'],
+export const modes = ['Walk', 'Fly', 'Cinematic', 'Miniature', 'Soar'],
   places = [
     'Stillwater Lake',
     'Silver Falls',
@@ -63,21 +65,24 @@ export function setup() {
  <div class=compass><span id=heading>N</span></div>
  <footer><div><button id=spot title="Travel to location"><span id=location>Stillwater Lake</span>${icon(ChevronDown)}</button>
  <div class=conditions id=conditions></div></div>
- <nav>${modes.map((m, i) => `<button id=m${i} aria-label="${m}" title="${m} (${i + 1})">${icon([Footprints, Feather, Clapperboard, Mountain][i])}<span>${m}</span></button>`).join('')}</nav>
+ <nav>${modes.map((m, i) => `<button id=m${i} aria-label="${m}" title="${m} (${i + 1})">${icon([Footprints, Feather, Clapperboard, Mountain, Rocket][i])}<span>${m}</span></button>`).join('')}</nav>
  <button id=help>${icon(Keyboard)}<span>Controls</span></button></footer>
  <div id=stick><b></b></div>
+ <div id=flight hidden><span id=telemetry></span><div id=thrusters><button id=rise aria-label="Climb">↑</button><button id=boost>Boost</button><button id=dive aria-label="Dive">↓</button></div></div>
  <aside hidden id=panel>${title('Environment')}
  <div class=row><label for=time>Time of day</label><button id=cycle></button></div><input aria-label="Time of day" id=time type=range min=0 max=23.99 step=.01 value=17.25>
  ${select('weather', 'Weather', weather)}${select('season', 'Season', seasons)}${slider('wind', 'Wind intensity', 100, 47)}
+ ${cloudPanel}
  <div class=row><label>World seed <input type=number id=seed value=418></label><button id=apply>Go</button><button id=random aria-label="New world">${icon(Shuffle)}</button></div>
  ${select('mode', 'Exploration', modes)}${slider('speed', 'Speed', 40, 10, 1)}${slider('volume', 'Sound volume', 100, 0)}
  ${select('quality', 'Graphics', ['Low', 'Adaptive', 'High'])}${slider('range', 'View distance', 1500, 1100, 500, 100)}
  <button class=wide id=screen>Toggle full screen</button></aside>
  <aside hidden id=places>${title('Travel to')}${places.map((p, i) => `<button class=wide id=p${i}>${icon(MapPin)}${p}</button>`).join('')}</aside>
- <aside hidden id=guide>${title('Controls')}<p>Drag to look around. Use WASD or arrow keys to move, or drag the touch stick. Fly in the direction you face.</p><p>Q / E &nbsp; Descend / ascend<br>Shift &nbsp; Move faster<br>Scroll &nbsp; Change speed<br>1 – 4 &nbsp; Change mode<br>Space &nbsp; Freeze or resume<br>H &nbsp; Hide or show interface<br>P &nbsp; Save photograph<br>Esc &nbsp; Close or restore interface</p><p>Select the location name to travel.</p></aside>
+ <aside hidden id=guide>${title('Controls')}<p>Drag to look around. Use WASD or arrow keys to move, or drag the touch stick. Fly in the direction you face. Choose Soar (5) to launch. Hold Shift to boost forward, drag to steer and release movement controls to hover.</p><p>Q / E &nbsp; Descend / ascend<br>Shift &nbsp; Move faster<br>Scroll &nbsp; Change speed<br>1 – 5 &nbsp; Change mode<br>Space &nbsp; Freeze or resume<br>H &nbsp; Hide or show interface<br>P &nbsp; Save photograph<br>Esc &nbsp; Close or restore interface</p><p>Select the location name to travel.</p></aside>
  <aside hidden id=studio>${title('Photography')}<p>Drag to compose. Press P to save a high-resolution PNG with no interface. Tap twice or press H to bring the interface back.</p><button class=wide id=freeze></button><button class=wide id=hide>Hide interface</button><button class="solid wide" id=save>${icon(Download)} Save photograph</button></aside>
  </div><div id=load>Birch<small>Growing the wilderness</small></div>`,
   )
+  setupClouds()
   $('season').value = 'Summer'
   $('quality').value = 'Adaptive'
   for (let [a, b] of [

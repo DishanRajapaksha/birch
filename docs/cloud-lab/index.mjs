@@ -33,6 +33,7 @@ vec3 denoise(vec2 uv,vec3 center){
 // Use actual camera transmittance, never the brightness of a sunlit surface.
 vec3 lightShafts(vec2 uv,float noise){
   vec2 ray=emitter-uv;
+  ray.x-=round(ray.x);
   float r=length(ray*vec2(resolution.x/resolution.y,1.));
   if(shaft.r<=.0||r>.96)return vec3(0.);
   float stop=min(.99,.41/max(r,.001));
@@ -41,6 +42,7 @@ vec3 lightShafts(vec2 uv,float noise){
   for(int i=0;i<22;i++){
     float t=(float(i)+noise)/22.;
     vec2 p=uv+ray*(t*stop);
+    p.x=fract(p.x);
     float aperture=textureLod(imageTex,p,lod).a;
     float base=textureLod(imageTex,p,lod+4.).a;
     flux+=max(0.,aperture-.83*base)*(.4+t);
@@ -184,9 +186,9 @@ export async function createCloudRenderer(canvas){
       formKey=formID;
     }
     const sun=direction(bearing*rad,elevation*rad);
-    const common={span,kind,origin:[0,center,0],offset,sun,extinction:extinction*density,
+    const common={coverage:s.coverage??.5,span,kind,origin:[0,center,0],offset,sun,extinction:extinction*density,
       erosion,cells:0,form:1,field:2,lighting:3,history:4};
-    const fieldID=[formID,erosion].join();
+    const fieldID=[formID,erosion,s.coverage].join();
     if(fieldID!==fieldKey){
       for(const unit of [2,3]){
         gl.activeTexture(gl.TEXTURE0+unit);
@@ -211,14 +213,14 @@ export async function createCloudRenderer(canvas){
       }
       size=res;
     }
-    const id=[lightID,s.lighting,position,yaw,pitch,fov,scattering,rays,haze,exposure,s.shear,s.lift,s.swirl,s.pass,s.reveal,s.slice,roll,s.assembly,res,quality].join();
+    const id=[lightID,s.lighting,position,yaw,pitch,fov,scattering,rays,haze,exposure,s.shear,s.lift,s.swirl,s.direction,s.sunlight,s.pass,s.reveal,s.slice,roll,s.assembly,res,quality].join();
     if(id!==previous||!accumulate||s.pass>=5)sequence=0;
     previous=id;
     const write=targets[sequence%2],read=targets[1-sequence%2];
     gl.viewport(0,0,w,h);
     bind(4,T,read.tex);
     gl.bindFramebuffer(F,write.fb);
-    integrate({...lamp,...common,resolution:[w,h],angles:[yaw,pitch],eye:position,fov:fov*rad,
+    integrate({...lamp,...common,direct:lamp.direct.map(c=>c*(s.sunlight??1)),windAngle:s.direction??Math.PI/2,resolution:[w,h],angles:[yaw,pitch],eye:position,fov:fov*rad,
       subpixel:[(sequence*.754877666+.5)%1-.5,(sequence*.56984029+.5)%1-.5],
       sequence:(sequence*.61803398875)%1,blend:Math.min(history,sequence/(sequence+1)),
       quality,roll,flow:[s.shear,s.lift,s.swirl],diagnostic:s.pass,reveal:s.reveal,cutPlane:s.slice,
@@ -233,15 +235,11 @@ export async function createCloudRenderer(canvas){
     gl.bindFramebuffer(F,null);
     bind(4,T,write.tex);
     gl.generateMipmap(T);
-    const plane=2*Math.tan(fov*rad*.5);
-    const horizontal=sun[0]*Math.sin(yaw)+sun[2]*Math.cos(yaw);
-    const depth=horizontal*Math.cos(pitch)+sun[1]*Math.sin(pitch);
-    const x=sun[0]*Math.cos(yaw)-sun[2]*Math.sin(yaw);
-    const y=sun[1]*Math.cos(pitch)-horizontal*Math.sin(pitch);
-    const q=Math.max(.01,depth)*plane;
-    const emitter=[.5+(x*Math.cos(roll)+y*Math.sin(roll))*h/(q*w),.5+(y*Math.cos(roll)-x*Math.sin(roll))/q];
-    const edge=Math.min(emitter[0],emitter[1],1-emitter[0],1-emitter[1]);
-    const energy=!(s.pass&&s.reveal>=1)&&depth>0?Math.min(1,Math.max(0,edge*8))*rays*haze*lamp.halo:0;
+    // Map the sun into the same upper hemisphere as trace.glsl.
+    const emitter=[((bearing%360)+360)%360,elevation];
+    emitter[0]/=360;
+    emitter[1]/=90;
+    const energy=rays*haze*lamp.halo*(s.sunlight??1);
     const shaft=lamp.direct.map(c=>Math.sqrt(c)*energy*1.54);
     finishFrame({imageTex:4,resolution:[w,h],emitter,shaft,filtering:quality===0?.74:0});
     triangle();

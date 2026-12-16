@@ -29,7 +29,7 @@ With the development server running, `npm run browser` runs the Chromium smoke t
 
 ## Explore
 
-Drag to look around. Move with WASD, arrows or the touch stick. Fly in the direction you face. Q and E change height, Shift increases speed, and the wheel adjusts the speed setting. Keys 1 to 4 switch between walking, flying, an orbit around the valley ahead, and an elevated miniature view. The location name opens the travel menu and identifies the last selected destination.
+Drag to look around. Move with WASD, arrows or the touch stick. Fly in the direction you face. Q and E change height, Shift increases speed, and the wheel adjusts the speed setting. Keys 1 to 4 switch between walking, flying, an orbit around the valley ahead, and an elevated miniature view. Press 5 or choose Soar to launch, then drag to steer. Hold Shift to accelerate forward, use Q and E to dive or climb, and release the controls to hover. Touch devices show separate climb, boost and dive buttons. The location name opens the travel menu and identifies the last selected destination.
 
 The sliders button opens Environment. Dragging time pauses the clock. The button next to it restarts the 72-minute day. Select Dynamic for changing weather. A fixed condition stays in place after the transition. Enter a signed 32-bit integer and press Go to replay a landscape or use shuffle for a fresh seed. The seed controls geography, plant distribution and starting animal positions. Motion, audio and the simulation clock are live.
 
@@ -58,6 +58,8 @@ Three.js renders WebGL, simplex-noise supplies noise functions and Lucide suppli
 
 ### Volumetric sky
 
-Birch uses the stratocumulus renderer from [Cloud Lab](https://github.com/lovisdotio/cloud-lab/tree/ca81df1/engine) by Lovis Odin, under the [MIT license](public/cloud-lab/LICENSE). The local fork renders an upper hemisphere with transparent sky in a WebGL 2 worker. Birch samples that panorama in its sky sphere and reflections. Sun angles and weather are quantized to reuse the volume caches. Wind advances simulation time. The procedural sky remains available during startup and if worker initialization fails.
+Birch uses all eight cloud families from [Cloud Lab](https://github.com/lovisdotio/cloud-lab/tree/ca81df1/engine) by Lovis Odin, under the [MIT license](public/cloud-lab/LICENSE). The local fork renders an upper hemisphere with transparent sky in a WebGL 2 worker. Birch samples that panorama in its sky sphere and reflections. Sun angles and weather are quantized to reuse the volume caches. Wind advances simulation time. The procedural sky remains available during startup and if worker initialization fails.
 
-Run `node cloud-check.mjs` with the dev server running to check cloud opacity and open sky in Chromium.
+Open Environment → Clouds to choose a formation. Auto selects stratocumulus for clear conditions, sea of clouds for overcast, cumulonimbus for rain and supercell for storms. Turn off weather-controlled coverage for manual adjustments. Coverage adjusts the density boundary, so the exact area occupied varies by formation. Altitude and scale are relative to the preset. Isolated formations appear ahead when selected. The sky is a panorama, so flight stays below the cloud layer.
+
+With the Vite dev server running, use `node cloud-check.mjs` for sky opacity, `node formations.mjs` for all eight formations and `node flight-check.mjs` for the navigation and settings controls in Chromium.

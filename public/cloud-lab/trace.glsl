@@ -4,6 +4,7 @@ uniform float fov, seconds, scattering, rays, haze, halo, exposure, sequence, bl
 uniform sampler2D history;
 uniform int quality, diagnostic;
 uniform float reveal, cutPlane, roll;
+uniform float windAngle;
 uniform vec3 flow; // horizontal shear, thermal lift, vorticity
 
 out vec4 frag;
@@ -42,7 +43,7 @@ vec3 advect(vec3 p){
   // Sample backwards along a sheared streamline. Open decks can advect
   // indefinitely, isolated towers taper to zero displacement at the walls.
   float drift=blanket()?t*1.6:sin(t)*.84;
-  q.x-=flow.x*drift*(.1+h*h);
+  q.xz-=vec2(sin(windAngle),-cos(windAngle))*flow.x*drift*(.1+h*h);
   float spin=flow.z*(kind==6?.74:.23)*sin(t*.86)*(.4+.7*h);
   if(kind==6)spin+=.074*sin(.007*seconds+p.y*.25);
   q.xz=mat2(cos(spin),-sin(spin),sin(spin),cos(spin))*q.xz;
@@ -336,7 +337,9 @@ void main(){
     color=inspectVolume(rd,jitter);
   }else{
     vec3 rad=integrate(rd,mu,jitter,vec3(0.),air,transmittance);
-    vec2 edge=gl_FragCoord.xy/resolution-.5;
+    // Include illuminated air in the alpha of the transparent panorama.
+    float beam=min(.45,rays*.18*pow(max(mu,0.),8.));
+    transmittance*=1.-beam;
     color=film(rad/max(.001,1.-transmittance));
   }
   if(diagnostic>0&&reveal>0.&&reveal<1.&&abs(edgeX)<1.)color=vec3(1.);

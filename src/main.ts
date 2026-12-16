@@ -150,6 +150,8 @@ function loop(now: number) {
     rain,
     +$('wind').value / 100,
     seasons.indexOf($('season').value),
+    weather,
+    camera.rotation.y,
   )
   let bolt = !frozen && rain > 0.77 && Math.random() < dt * 0.088
   if (!frozen) U.flash.value = bolt ? 0.62 : U.flash.value * Math.exp(-dt * 11)

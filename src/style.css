@@ -356,3 +356,90 @@ aside .wide {
     border-radius: 50%;
   }
 }
+#clouds {
+  border-block: 1px solid #fff3;
+  padding: 12px 0;
+}
+#clouds summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#cloudName {
+  float: right;
+  color: #f6dfad;
+  font-weight: 400;
+}
+#clouds output {
+  margin-left: auto;
+  color: #f6dfad;
+  font-variant-numeric: tabular-nums;
+}
+#clouds input[type='checkbox'] {
+  width: auto;
+}
+#clouds label:has(:disabled) {
+  opacity: 0.6;
+}
+#flight {
+  position: absolute;
+  top: 82px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#telemetry,
+#thrusters button {
+  background: #14211fa8;
+  border: var(--edge);
+  border-radius: 24px;
+  padding: 8px 14px;
+}
+#thrusters {
+  display: none;
+}
+@media (pointer: coarse) {
+  #flight {
+    position: static;
+    transform: none;
+  }
+  #telemetry {
+    position: absolute;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  #thrusters {
+    display: grid;
+    position: absolute;
+    right: 22px;
+    bottom: 32%;
+    gap: 6px;
+  }
+  #thrusters button {
+    height: 44px;
+    touch-action: none;
+  }
+  #thrusters button:active {
+    background: #fffcee;
+    color: #223127;
+  }
+}
+@media (max-width: 1220px) {
+  nav button:not(.active) span {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  nav button {
+    padding: 0 9px;
+  }
+  nav {
+    left: 44%;
+  }
+}
+@media (max-width: 365px) {
+  nav button.active span {
+    display: none;
+  }
+}
