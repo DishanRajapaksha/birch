@@ -87,6 +87,7 @@ export function light(
   season: number,
   weather: string,
   heading: number,
+  observer: T.Vector3,
 ) {
   let a = ((hour - 6) * Math.PI) / 12
   U.sun.value
@@ -99,10 +100,11 @@ export function light(
   // Bound GPU work and reuse the baked visibility volume between sun changes.
   if (worker && !pending && performance.now() >= nextFrame) {
     pending = true
-    nextFrame = performance.now() + 125
+    nextFrame = performance.now() + 50
     const { x, y, z } = U.sun.value
     worker.postMessage({
       ...cloudOptions(weather, Math.round(cover * 10) / 10, heading),
+      observer: observer.toArray(),
       time: phase,
       cover: Math.round(cover * 10) / 10,
       bearing: Math.round((Math.atan2(x, z) * 180) / Math.PI),
@@ -188,7 +190,7 @@ vec3 lit(vec3 c,float diffuse,float ao){
 export const sky = new T.Mesh(
   new T.SphereGeometry(2650, 40, 24),
   new T.ShaderMaterial({
-    uniforms: { ...U, panorama: u(panorama), ready },
+    uniforms: { ...U, ready },
     side: T.BackSide,
     depthWrite: false,
     vertexShader: `
@@ -197,7 +199,7 @@ export const sky = new T.Mesh(
     fragmentShader:
       common +
       `
- uniform sampler2D panorama;
+
  uniform float ready;
  varying vec3 ray;
  void main(){
@@ -205,13 +207,8 @@ export const sky = new T.Mesh(
  vec3 blue=mix(vec3(.195,.482,.732),vec3(.174,.328,.538),gold);
  vec3 top=mix(vec3(.016,.033,.092),mix(blue,vec3(.42,.48,.546)-rain*.23,cloud),day);
  vec3 c=mix(air(d),top,1.-exp(-h*3.4));
- float clouds;
- if(ready>.5){
-   // ImageBitmap keeps the canvas top row (zenith) at v=0.
-   vec4 layer=texture2D(panorama,vec2(atan(d.x,d.z)/6.2831853,1.-asin(min(h,1.))/1.5707963));
-   clouds=layer.a*smoothstep(.018,.15,h);
-   c=mix(c,layer.rgb*mix(vec3(.09,.14,.24),vec3(1.-rain*.24),day),clouds);
- }else{
+ float clouds=0.;
+ if(ready<.5){
  vec2 uv=d.xz/(h+.055)*vec2(.094,.17)+clock*.0016*wind;
  vec2 drift=uv+no(uv*.72)*.09;
  float wisp=no(drift*vec2(9.,21.));
@@ -235,3 +232,38 @@ export const sky = new T.Mesh(
 )
 sky.frustumCulled = false
 sky.renderOrder = -5
+
+// Draw after water and before nearby weather particles. The ray marcher
+// supplies the extinction-weighted depth for each world-space direction.
+export const cloudLayer = new T.Mesh(
+  sky.geometry,
+  new T.ShaderMaterial({
+    uniforms: { ...U, panorama: u(panorama), ready },
+    side: T.BackSide,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: sky.material.vertexShader,
+    fragmentShader: `
+  uniform sampler2D panorama;
+  uniform mat4 projectionMatrix;
+  uniform float ready,day,rain,flash;
+  varying vec3 ray;
+  void main(){
+    if(ready<.5)discard;
+    vec3 d=normalize(ray);
+    // ImageBitmap row zero is the zenith. The lower half stores log depth.
+    vec2 uv=vec2(atan(d.x,d.z)/6.2831853,
+      clamp(.25-asin(clamp(d.y,-1.,1.))/6.2831853,.0006,.4994));
+    vec4 layer=texture2D(panorama,uv);
+    if(layer.a<.004)discard;
+    float distanceM=exp2(12.*texture2D(panorama,uv+vec2(0.,.5)).r)-1.;
+    vec3 viewDir=mat3(viewMatrix)*d;
+    vec4 clip=projectionMatrix*vec4(viewDir*clamp(distanceM,.5,3000.),1.);
+    gl_FragDepth=clamp(.5+.5*clip.z/clip.w,0.,1.);
+    vec3 tint=mix(vec3(.09,.14,.24),vec3(1.-rain*.24),day);
+    gl_FragColor=vec4(layer.rgb*tint+flash,layer.a);
+  }`,
+  }),
+)
+cloudLayer.frustumCulled = false
+cloudLayer.renderOrder = 3

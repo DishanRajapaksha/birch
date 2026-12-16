@@ -3,7 +3,7 @@ import * as T from 'three'
 import { world } from './world'
 import { Landscape } from './streaming'
 import { lake, reflect, stream } from './water'
-import { light, U, sky } from './atmosphere'
+import { light, U, sky, cloudLayer } from './atmosphere'
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(58, innerWidth / innerHeight, 0.11, 3100),
   renderer = new T.WebGLRenderer({ antialias: false })
@@ -15,7 +15,7 @@ camera.rotation.x = -0.066
 let w = world(418),
   ground = new Landscape(),
   river = stream(w)
-scene.add(sky, lake, ground.root, river)
+scene.add(sky, cloudLayer, lake, ground.root, river)
 import { $, setup, places, status, seasons } from './ui'
 import { Navigator } from './navigation'
 setup()
@@ -152,6 +152,7 @@ function loop(now: number) {
     seasons.indexOf($('season').value),
     weather,
     camera.rotation.y,
+    camera.position,
   )
   let bolt = !frozen && rain > 0.77 && Math.random() < dt * 0.088
   if (!frozen) U.flash.value = bolt ? 0.62 : U.flash.value * Math.exp(-dt * 11)

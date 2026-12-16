@@ -7,7 +7,10 @@ uniform float reveal, cutPlane, roll;
 uniform float windAngle;
 uniform vec3 flow; // horizontal shear, thermal lift, vorticity
 
-out vec4 frag;
+layout(location=0) out vec4 frag;
+layout(location=1) out vec4 depthLayer;
+uniform float metres;
+float cloudDistance=3000.;
 
 // A soft horizon through the entire lower hemisphere. No surface intersection.
 vec3 skyLight(vec3 ray,float mu,out vec3 air){
@@ -116,7 +119,7 @@ vec3 scatter(vec3 p,float mu,float k,float phase){
 vec2 intersect(vec3 p,vec3 rd){
   vec3 r=mix(vec3(-1.),vec3(1.),step(0.,rd))/max(abs(rd),vec3(1e-6));
   vec3 box=span;
-  if(blanket())box.xz=vec2(140.);
+  if(blanket())box.xz=2.*abs(p.xz)+vec2(140.);
   vec3 a=(origin-.5*box-p)*r, b=(origin+.5*box-p)*r;
   vec3 lo=min(a,b),hi=max(a,b);
   return vec2(max(0.,max(lo.x,max(lo.y,lo.z))),min(hi.x,min(hi.y,hi.z)));
@@ -172,6 +175,8 @@ vec3 integrate(vec3 rd,float mu,float jitter,vec3 background,vec3 air,out float 
     t+=ds;
   }
   T*=smoothstep(.004,.008,T);
+  // Mean extinction distance, excluding the unabsorbed background.
+  if(T<.995)cloudDistance=metres*first/(1.-T);
   transmittance=T;
   float travel=first+T*limit;
   float fog=1.-exp(-.0062*haze*travel);
@@ -321,8 +326,9 @@ vec3 film(vec3 x){
   return pow(max(v,vec3(0.)),vec3(.48));
 }
 void main(){
-  // Birch samples a world-space upper hemisphere, independent of view.
-  vec2 polar=(gl_FragCoord.xy+subpixel)/resolution*vec2(6.2831853,1.5707963);
+  // Birch samples a world-space sphere, independent of view.
+  vec2 polar=(gl_FragCoord.xy+subpixel)/resolution*vec2(6.2831853,3.14159265);
+  polar.y-=1.5707963;
   vec3 rd=vec3(sin(polar.x)*cos(polar.y),sin(polar.y),cos(polar.x)*cos(polar.y));
   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+sequence);
   float mu=clamp(dot(rd,sun),-1.,1.);
@@ -341,8 +347,12 @@ void main(){
     float beam=min(.45,rays*.18*pow(max(mu,0.),8.));
     transmittance*=1.-beam;
     color=film(rad/max(.001,1.-transmittance));
+    // Fade distant cloud banks before the march ends at the horizon.
+    float endRange=blanket()?min(2950.,42.*metres):2950.;
+    if(cloudDistance<3000.)transmittance=mix(transmittance,1.,smoothstep(.58*endRange,endRange,cloudDistance));
   }
   if(diagnostic>0&&reveal>0.&&reveal<1.&&abs(edgeX)<1.)color=vec3(1.);
+  depthLayer=vec4(vec3(log2(1.+cloudDistance)/12.),1.);
   vec4 old=textureLod(history,gl_FragCoord.xy/resolution,0.);
   frag=mix(vec4(color,transmittance),old,blend)+vec4(vec3((jitter-.5)/255.),0.);
 }

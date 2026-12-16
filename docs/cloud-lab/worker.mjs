@@ -1,8 +1,8 @@
 import { clouds, createCloudRenderer } from './index.mjs'
 
-const canvas = new OffscreenCanvas(1024, 256)
+const canvas = new OffscreenCanvas(896, 896)
 const initialization = createCloudRenderer(canvas)
-let previous, azimuth
+let previous, anchorX, anchorZ
 self.onmessage = async ({ data }) => {
   const renderer = await initialization
   const {
@@ -14,6 +14,7 @@ self.onmessage = async ({ data }) => {
     cloud = 'stratocumulus',
     seed = 18,
     heading = 0,
+    observer = [0, 0, 0],
     coverage = 0.35 + 0.55 * cover,
     density = 1,
     erosion = 1,
@@ -23,19 +24,22 @@ self.onmessage = async ({ data }) => {
   } = data
   const { distance, kind, center } = clouds[cloud]
   const deck = kind === 5 || kind === 7
-  // Anchor isolated formations to the direction of travel at selection.
+  // Convert Birch metres to the formation's native units. Only a new
+  // formation changes the anchor, so looking around never moves a cloud.
+  const [x, y, z] = observer
   const key = cloud + seed
   if (previous !== key) {
     previous = key
-    azimuth = heading
+    anchorX = x - 650 * Math.sin(heading)
+    anchorZ = z - 650 * Math.cos(heading)
   }
-  const radius = distance / scale
+  const metres = (deck ? 80 : 650 / distance) * scale
   const position = deck
-    ? [4, (-1.6 * altitude) / scale, 2]
+    ? [4 + x / metres, center + (y - 230 * altitude) / metres, 2 + z / metres]
     : [
-        radius * Math.sin(azimuth),
-        center - distance * 0.29 * altitude,
-        radius * Math.cos(azimuth),
+        (x - anchorX) / metres,
+        center + (y - 235 * altitude) / metres,
+        (z - anchorZ) / metres,
       ]
   renderer.draw(
     {
@@ -51,7 +55,7 @@ self.onmessage = async ({ data }) => {
       ...lightingAndFlow,
       rays: (lightingAndFlow.rays ?? 0.35) * Math.min(1, coverage * 5),
     },
-    { position, yaw: 0, pitch: 0, fov: 90 },
+    { position, metres, yaw: 0, pitch: 0, fov: 90 },
     time,
     { quality: 0, history: 0.65 },
   )

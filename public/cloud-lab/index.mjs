@@ -9,7 +9,7 @@ void main(){
 }`;
 const finish=header+`
 precision highp float;
-uniform highp sampler2D imageTex;
+uniform highp sampler2D imageTex, distanceTex;
 uniform vec2 resolution;
 uniform float filtering;
 uniform vec2 emitter;
@@ -51,6 +51,9 @@ vec3 lightShafts(vec2 uv,float noise){
 }
 void main(){
   vec2 uv=gl_FragCoord.xy/resolution;
+  // Pack colour above depth in a single transferable bitmap.
+  if(uv.y<1.){frag=textureLod(distanceTex,uv,0.);return;}
+  uv.y-=1.;
   vec3 image=textureLod(imageTex,uv,0.).rgb;
   vec3 soft=textureLod(imageTex,uv,1.35).rgb;
   vec3 bloom=textureLod(imageTex,uv,3.).rgb*.64+textureLod(imageTex,uv,5.).rgb*.36;
@@ -140,10 +143,13 @@ export async function createCloudRenderer(canvas){
   const field=volume(2,shapeSize,gl.RG8), light=volume(3,lightSize,gl.RGBA8);
   const layers=make('Framebuffer');
   const attachments=[0,1,2,3].map(i=>gl.COLOR_ATTACHMENT0+i);
+  const depth=texture(5,T,false);
   const targets=[0,1].map(()=>{
     const fb=make('Framebuffer'),tex=texture(4,T,true);
     gl.bindFramebuffer(F,fb);
     gl.framebufferTexture2D(F,gl.COLOR_ATTACHMENT0,T,tex,0);
+    gl.framebufferTexture2D(F,gl.COLOR_ATTACHMENT1,T,depth,0);
+    gl.drawBuffers(attachments.slice(0,2));
     return {fb,tex};
   });
   gl.bindFramebuffer(F,null);
@@ -174,7 +180,7 @@ export async function createCloudRenderer(canvas){
     const {cloud,seed,erosion,density,elevation,bearing,wind,scattering,rays,haze,exposure}=s;
     const {span,center,extinction,kind}=clouds[cloud];
     const lamp=lighting[s.lighting];
-    const w=canvas.width,h=canvas.height;
+    const w=canvas.width,h=canvas.height/2;
     const {position,yaw,pitch,fov,roll=0}=camera??frame(cloud,w/h);
     const formID=[cloud,seed].join();
     if(formID!==formKey){
@@ -206,6 +212,8 @@ export async function createCloudRenderer(canvas){
     }
     const res=[w,h].join();
     if(res!==size){
+      bind(5,T,depth);
+      gl.texImage2D(T,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
       for(const {tex} of targets){
         bind(4,T,tex);
         gl.texImage2D(T,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
@@ -220,7 +228,7 @@ export async function createCloudRenderer(canvas){
     gl.viewport(0,0,w,h);
     bind(4,T,read.tex);
     gl.bindFramebuffer(F,write.fb);
-    integrate({...lamp,...common,direct:lamp.direct.map(c=>c*(s.sunlight??1)),windAngle:s.direction??Math.PI/2,resolution:[w,h],angles:[yaw,pitch],eye:position,fov:fov*rad,
+    integrate({metres:camera?.metres??80,...lamp,...common,direct:lamp.direct.map(c=>c*(s.sunlight??1)),windAngle:s.direction??Math.PI/2,resolution:[w,h],angles:[yaw,pitch],eye:position,fov:fov*rad,
       subpixel:[(sequence*.754877666+.5)%1-.5,(sequence*.56984029+.5)%1-.5],
       sequence:(sequence*.61803398875)%1,blend:Math.min(history,sequence/(sequence+1)),
       quality,roll,flow:[s.shear,s.lift,s.swirl],diagnostic:s.pass,reveal:s.reveal,cutPlane:s.slice,
@@ -235,13 +243,14 @@ export async function createCloudRenderer(canvas){
     gl.bindFramebuffer(F,null);
     bind(4,T,write.tex);
     gl.generateMipmap(T);
-    // Map the sun into the same upper hemisphere as trace.glsl.
+    // Map the sun into the same sphere as trace.glsl.
     const emitter=[((bearing%360)+360)%360,elevation];
     emitter[0]/=360;
-    emitter[1]/=90;
+    emitter[1]=.5+elevation/180;
     const energy=rays*haze*lamp.halo*(s.sunlight??1);
     const shaft=lamp.direct.map(c=>Math.sqrt(c)*energy*1.54);
-    finishFrame({imageTex:4,resolution:[w,h],emitter,shaft,filtering:quality===0?.74:0});
+    gl.viewport(0,0,w,2*h);
+    finishFrame({imageTex:4,distanceTex:5,resolution:[w,h],emitter,shaft,filtering:quality===0?.74:0});
     triangle();
     sequence++;
     return canvas;

@@ -26,11 +26,16 @@ try {
               '2d',
             )
             ctx.drawImage(data, 0, 0)
-            const pixels = ctx.getImageData(0, 0, data.width, data.height).data
+            const pixels = ctx.getImageData(
+              0,
+              0,
+              data.width,
+              data.height / 2,
+            ).data
             let count = 0
             for (let i = 3; i < pixels.length; i += 4)
               if (pixels[i] > 80) count++
-            resolve(count / (data.width * data.height))
+            resolve(count / ((data.width * data.height) / 2))
             data.close()
           }
           w.postMessage({
